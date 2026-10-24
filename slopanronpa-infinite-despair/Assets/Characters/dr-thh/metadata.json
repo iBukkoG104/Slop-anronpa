@@ -1,0 +1,109 @@
+{
+  "name": "Danganronpa: Trigger Happy Havoc",
+  "description": "The classic 16 students from the original game \"Danganronpa: Trigger Happy Havoc\".",
+  "characters": 17,
+  "character-list":
+  [
+    {
+      "id": "byakuya",
+      "code": "byakuya.json",
+      "image": "byakuya.png"
+    },
+
+    {
+      "id": "celestia",
+      "code": "celestia.json",
+      "image": "celestia.png"
+    },
+
+    {
+      "id": "chihiro",
+      "code": "chihiro.json",
+      "image": "chihiro.png"
+    },
+
+    {
+      "id": "hifumi",
+      "code": "hifumi.json",
+      "image": "hifumi.png"
+    },
+
+    {
+      "id": "hina",
+      "code": "hina.json",
+      "image": "hina.png"
+    },
+
+    {
+      "id": "junko",
+      "code": "junko.json",
+      "image": "junko.png"
+    },
+
+    {
+      "id": "kyoko",
+      "code": "kyoko.json",
+      "image": "kyoko.png"
+    },
+
+    {
+      "id": "leon",
+      "code": "leon.json",
+      "image": "leon.png"
+    },
+
+    {
+      "id": "makoto",
+      "code": "makoto.json",
+      "image": "makoto.png"
+    },
+
+    {
+      "id": "mondo",
+      "code": "mondo.json",
+      "image": "mondo.png"
+    },
+
+    {
+      "id": "mukuro-disguise",
+      "code": "mukuro-disguise.json",
+      "image": "mukuro-disguise.png"
+    },
+
+    {
+      "id": "mukuro-normal",
+      "code": "mukuro-normal.json",
+      "image": "mukuro-normal.png"
+    },
+
+    {
+      "id": "sakura",
+      "code": "sakura.json",
+      "image": "sakura.png"
+    },
+
+    {
+      "id": "sayaka",
+      "code": "sayaka.json",
+      "image": "sayaka.png"
+    },
+
+    {
+      "id": "taka",
+      "code": "taka.json",
+      "image": "taka.png"
+    },
+
+    {
+      "id": "toko",
+      "code": "toko.json",
+      "image": "toko.png"
+    },
+
+    {
+      "id": "yasuhiro",
+      "code": "yasuhiro.json",
+      "image": "yasuhiro.png"
+    }
+  ]
+}

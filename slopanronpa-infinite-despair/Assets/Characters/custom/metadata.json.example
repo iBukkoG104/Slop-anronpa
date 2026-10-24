@@ -1,0 +1,13 @@
+{
+  "name": "Example package",
+  "description": "An example metadata.json",
+  "characters": 1,
+  "character-list":
+  [
+    {
+      "id": "example",
+      "code": "example.json",
+      "image": "example.png"
+    }
+  ]
+}
