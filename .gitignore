@@ -1,0 +1,9 @@
+# Copia locale del server MCP di Godot: repo di terze parti, non fa parte del progetto
+godot-mcp/
+
+# Artefatti di sessione
+claude --resume *
+
+# Python del banco di prova
+__pycache__/
+*.pyc

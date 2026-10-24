@@ -1,0 +1,8 @@
+# Godot 4+
+.godot/
+/android/
+
+# Build .NET
+bin/
+obj/
+*.user
