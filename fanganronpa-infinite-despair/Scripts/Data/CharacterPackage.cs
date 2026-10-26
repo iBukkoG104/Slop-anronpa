@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Slopanronpa.Data;
+namespace Fanganronpa.Data;
 
 /// <summary>
 /// Un pacchetto personaggi: una cartella sotto <c>Assets/Characters/</c>

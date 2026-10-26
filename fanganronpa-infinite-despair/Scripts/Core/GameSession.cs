@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Slopanronpa.Data;
+using Fanganronpa.Data;
 
-namespace Slopanronpa.Core;
+namespace Fanganronpa.Core;
 
 /// <summary>Fase corrente della partita. Determina quali azioni sono possibili e cosa mostra la UI.</summary>
 public enum Phase

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Slopanronpa.Data;
+using Fanganronpa.Data;
 
-namespace Slopanronpa.Core;
+namespace Fanganronpa.Core;
 
 /// <summary>
 /// Sceglie i partecipanti di una partita da un pacchetto, rispettando i vincoli di identità.

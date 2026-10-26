@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using Godot;
 
-namespace Slopanronpa.Data;
+namespace Fanganronpa.Data;
 
 /// <summary>
 /// Scansiona <c>Assets/Characters/</c> e costruisce un <see cref="CharacterPackage"/>
@@ -168,20 +168,60 @@ public static class PackageLoader
         if (!hasImage)
             warnings.Add($"[{cid}] immagine mancante: {imagePath.GetFile()}");
 
+        string rawSex = Str(root, "sex", "");
+        var sex = ParseSex(rawSex);
+        if (sex == Sex.Unspecified)
+        {
+            warnings.Add(rawSex.Length == 0
+                ? $"[{cid}] chiave \"sex\" assente: trattato come neutro."
+                : $"[{cid}] valore \"sex\" non riconosciuto ({rawSex}): atteso M, F o NB.");
+        }
+
         return new CharacterDefinition
         {
             Id = cid,
+            Tint = FallbackTint(cid),
             DisplayName = display,
             // slot segreto vuoto significa "nessun travestimento": il nome vero coincide
             TrueName = secret.Length > 0 ? secret : display,
             DisplayUltimate = ult,
             SecretUltimate = secretUlt,
+            Sex = sex,
             Description = Str(root, "description", ""),
             Backstory = Str(root, "backstory", ""),
             Behaviour = Str(root, "behaviour", ""),
             ImagePath = hasImage ? imagePath : "",
             PackageId = packageId,
         };
+    }
+
+    /// <summary>Converte la chiave "sex" del JSON. Qualsiasi altro valore è Unspecified.</summary>
+    private static Sex ParseSex(string raw) => raw.Trim().ToUpperInvariant() switch
+    {
+        "M" => Sex.Male,
+        "F" => Sex.Female,
+        "NB" => Sex.NonBinary,
+        _ => Sex.Unspecified,
+    };
+
+    /// <summary>
+    /// Colore di ripiego per i personaggi senza segnalino: una tinta stabile ricavata
+    /// dall'id. Serve ai pacchetti ancora senza artwork, dove altrimenti tutti i
+    /// segnalini uscirebbero dello stesso grigio e nessuno sarebbe distinguibile.
+    /// Viene sovrascritto da <see cref="SampleBackground"/> appena l'immagine esiste.
+    /// </summary>
+    private static Color FallbackTint(string id)
+    {
+        uint h = 2166136261u;
+        foreach (char c in id)
+            h = (h ^ c) * 16777619u;
+
+        float hue = (h % 360u) / 360f;
+        // saturazione e luminosità variano poco, così le tinte restano distinguibili
+        // anche fra loro e il testo sopra mantiene contrasto
+        float sat = 0.42f + ((h >> 9) % 18u) / 100f;
+        float val = 0.68f + ((h >> 17) % 16u) / 100f;
+        return Color.FromHsv(hue, sat, val);
     }
 
     // ---------------------------------------------------------------- immagini
@@ -193,7 +233,7 @@ public static class PackageLoader
     public static void EnsureMarker(CharacterDefinition def)
     {
         if (def.Marker != null || def.ImagePath.Length == 0)
-            return;
+            return; // senza immagine resta il colore di ripiego da FallbackTint
 
         Image? img = null;
 

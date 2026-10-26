@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Slopanronpa.Core;
+namespace Fanganronpa.Core;
 
 /// <summary>Una stanza. <see cref="Cols"/> e <see cref="Rows"/> sono la sua impronta nella griglia 6x N della pianta.</summary>
 public sealed record Room(string Id, string Name, int Cols, int Rows, bool Elevator = false);

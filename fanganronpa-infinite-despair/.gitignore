@@ -1,0 +1,13 @@
+# Godot 4+
+.godot/
+/android/
+
+# Build .NET
+bin/
+obj/
+*.user
+
+# Copia che il server MCP deposita in radice a ogni run_project.
+# L'autoload usa quella in Scripts/Autoload/: questa e' un duplicato.
+/mcp_interaction_server.gd
+/mcp_interaction_server.gd.uid

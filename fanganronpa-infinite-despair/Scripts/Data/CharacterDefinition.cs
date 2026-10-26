@@ -1,6 +1,20 @@
 using Godot;
 
-namespace Slopanronpa.Data;
+namespace Fanganronpa.Data;
+
+/// <summary>
+/// Sesso del personaggio, dalla chiave <c>"sex"</c> del file di personaggio:
+/// <c>"M"</c>, <c>"F"</c> o <c>"NB"</c>. Serve soprattutto ai pronomi usati
+/// nei prompt verso i modelli cloud.
+/// </summary>
+public enum Sex
+{
+    /// <summary>Chiave assente o valore non riconosciuto. Trattato come neutro.</summary>
+    Unspecified,
+    Male,
+    Female,
+    NonBinary,
+}
 
 /// <summary>
 /// Un personaggio, come descritto dal suo file in <c>character-code/</c>.
@@ -24,6 +38,9 @@ public sealed class CharacterDefinition
     /// <summary>Ultimate segreto (Despair/Hope). Stringa vuota se assente.</summary>
     public string SecretUltimate { get; init; } = "";
 
+    /// <summary>Dalla chiave "sex": M, F o NB.</summary>
+    public Sex Sex { get; init; } = Sex.Unspecified;
+
     public string Description { get; init; } = "";
     public string Backstory { get; init; } = "";
     public string Behaviour { get; init; } = "";
@@ -39,6 +56,39 @@ public sealed class CharacterDefinition
 
     /// <summary>Texture del segnalino, caricata pigramente da <see cref="PackageLoader"/>.</summary>
     public Texture2D? Marker { get; set; }
+
+    /// <summary>Pronome soggetto in inglese, per i prompt. Il neutro è il ripiego.</summary>
+    public string Subject => Sex switch
+    {
+        Sex.Male => "he",
+        Sex.Female => "she",
+        _ => "they",
+    };
+
+    /// <summary>Pronome complemento in inglese.</summary>
+    public string Object => Sex switch
+    {
+        Sex.Male => "him",
+        Sex.Female => "her",
+        _ => "them",
+    };
+
+    /// <summary>Possessivo in inglese.</summary>
+    public string Possessive => Sex switch
+    {
+        Sex.Male => "his",
+        Sex.Female => "her",
+        _ => "their",
+    };
+
+    /// <summary>Sigla breve per la UI: M, F, NB, oppure "?" se non dichiarato.</summary>
+    public string SexTag => Sex switch
+    {
+        Sex.Male => "M",
+        Sex.Female => "F",
+        Sex.NonBinary => "NB",
+        _ => "?",
+    };
 
     /// <summary>Vero quando il personaggio si presenta sotto falso nome.</summary>
     public bool IsDisguised => TrueName != DisplayName;

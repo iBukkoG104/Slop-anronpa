@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Slopanronpa.Core;
-using Slopanronpa.Data;
+using Fanganronpa.Core;
+using Fanganronpa.Data;
 
-namespace Slopanronpa.Tests;
+namespace Fanganronpa.Tests;
 
 /// <summary>
 /// Verifica da riga di comando, senza interfaccia:
@@ -31,10 +31,21 @@ public partial class HeadlessCheck : Node
             foreach (string w in pkg.Warnings)
                 GD.Print($"   avviso: {w}");
 
+            int noSex = pkg.Characters.Count(c => c.Sex == Sex.Unspecified);
+            int noImg = pkg.Characters.Count(c => c.ImagePath.Length == 0);
+            GD.Print($"   sesso: {pkg.Characters.Count(c => c.Sex == Sex.Male)}M "
+                   + $"{pkg.Characters.Count(c => c.Sex == Sex.Female)}F "
+                   + $"{pkg.Characters.Count(c => c.Sex == Sex.NonBinary)}NB"
+                   + (noSex > 0 ? $"  ({noSex} non dichiarato)" : "")
+                   + (noImg > 0 ? $"  |  {noImg} senza immagine" : ""));
+
             int disguised = pkg.Characters.Count(c => c.IsDisguised);
             if (disguised > 0)
                 GD.Print($"   travestiti: {string.Join(", ", pkg.Characters.Where(c => c.IsDisguised).Select(c => $"{c.Id} -> {c.DisplayName}/{c.TrueName}"))}");
         }
+
+        foreach (var p in packages.Where(p => p.IsPlayable && p.Characters.Count >= 10))
+            failures += CheckRosterInvariant(p);
 
         var main = packages.FirstOrDefault(p => p.IsPlayable && p.Characters.Count >= 10);
         if (main == null)
@@ -131,6 +142,27 @@ public partial class HeadlessCheck : Node
 
         GD.Print(failures == 0 ? "== TUTTO OK" : $"== {failures} PROBLEMI");
         GetTree().Quit(failures == 0 ? 0 : 1);
+    }
+
+    /// <summary>Verifica l'invariante di identita' su molte estrazioni da un pacchetto.</summary>
+    private static int CheckRosterInvariant(CharacterPackage pkg)
+    {
+        var rng = new RandomNumberGenerator();
+        rng.Seed = 999;
+        const int runs = 300;
+        for (int i = 0; i < runs; i++)
+        {
+            var roster = RosterBuilder.Build(pkg, RosterBuilder.DefaultRosterSize, rng);
+            var names = roster.Select(r => r.DisplayName).ToList();
+            var trues = roster.Select(r => r.TrueName).ToList();
+            if (names.Count != names.Distinct().Count() || trues.Count != trues.Distinct().Count())
+            {
+                GD.Print($"!! [{pkg.Id}] invariante violata alla run {i}");
+                return 1;
+            }
+        }
+        GD.Print($"   invariante ok su {runs} estrazioni");
+        return 0;
     }
 
     private static int CountNodes(Node n)

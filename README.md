@@ -42,7 +42,7 @@ L'intento omicida lo calcola il programma madre combinando i sensori:
 ```
 docs/        specifiche e riferimento di progetto
 probe/       banco di prova del layer Rizzo-Flow (solo stdlib Python)
-slopanronpa-infinite-despair/
+fanganronpa-infinite-despair/
              il progetto Godot 4.7 + C#
 ```
 
@@ -53,7 +53,7 @@ locale per la parte di decisione.
 
 ```bash
 # il gioco
-cd slopanronpa-infinite-despair
+cd fanganronpa-infinite-despair
 dotnet build
 godot-mono
 

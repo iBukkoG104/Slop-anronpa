@@ -3,7 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <Nullable>enable</Nullable>
-    <RootNamespace>Slopanronpa</RootNamespace>
+    <RootNamespace>Fanganronpa</RootNamespace>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 </Project>
