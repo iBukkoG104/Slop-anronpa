@@ -1,0 +1,8 @@
+{
+  "name": ["Used Name", "True or Secret Name, empty if not used"],
+  "sex": "M/F/NB",
+  "ultimate": ["Ultimate Example", "Secret Ultimate (Despair/Hope), empty if not used"],
+  "description": "Short description of your character.",
+  "backstory": "long long description of your character, talk about the backstory of your character.",
+  "behaviour": "long long description of the behaviour and phsycology of your character."
+}
