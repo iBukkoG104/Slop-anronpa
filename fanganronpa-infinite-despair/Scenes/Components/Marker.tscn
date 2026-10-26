@@ -1,0 +1,39 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/UI/Marker.cs" id="1_marker"]
+[ext_resource type="Theme" path="res://UI/Theme.tres" id="2_theme"]
+
+[node name="Marker" type="VBoxContainer"]
+theme = ExtResource("2_theme")
+theme_override_constants/separation = 2
+script = ExtResource("1_marker")
+
+[node name="Frame" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+theme_type_variation = &"PanelMarker"
+clip_contents = true
+
+[node name="Fill" type="PanelContainer" parent="Frame"]
+layout_mode = 2
+clip_contents = true
+
+[node name="Portrait" type="TextureRect" parent="Frame/Fill"]
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 0
+
+[node name="Initials" type="Label" parent="Frame/Fill"]
+visible = false
+layout_mode = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="NameLabel" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"LabelMarkerName"
+text = "Nome"
+horizontal_alignment = 1
+text_overrun_behavior = 3

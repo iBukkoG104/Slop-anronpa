@@ -9,11 +9,11 @@ girano end-to-end. La simulazione non esiste ancora: i comandi di fase sono manu
 
 ## Avvio
 
-Il progetto è in `slopanronpa-infinite-despair/`. Richiede **godot-mono**, non `godot`:
+Il progetto è in `fanganronpa-infinite-despair/`. Richiede **godot-mono**, non `godot`:
 il binario in PATH è la build senza C#.
 
 ```bash
-cd slopanronpa-infinite-despair
+cd fanganronpa-infinite-despair
 
 dotnet build                  # compila l'assembly C#
 godot-mono -e                 # apre l'editor
@@ -32,28 +32,36 @@ quindi è usabile in CI.
 | Godot | 4.7.2 (godot-mono) |
 | Target framework | net8.0 |
 | SDK | Godot.NET.Sdk/4.7.2 |
-| Assembly / csproj | `slopanronpa-infinite-despair` |
-| Namespace radice | `Slopanronpa` |
+| Assembly / csproj | `fanganronpa-infinite-despair` |
+| Namespace radice | `Fanganronpa` |
 
 > `project/assembly_name` in `project.godot` è stato allineato al nome del `.csproj`
-> (prima era `"slopanronpa infinite despair"`, con spazi). Devono combaciare.
+> (prima era `"fanganronpa infinite despair"`, con spazi). Devono combaciare.
 
 ---
 
 ## Struttura
 
 ```
-slopanronpa-infinite-despair/
-├── slopanronpa-infinite-despair.csproj
+fanganronpa-infinite-despair/
+├── fanganronpa-infinite-despair.csproj
 ├── project.godot                  autoload GameSession + scena principale
+├── UI/Theme.tres                  **tutte le scelte stilistiche**
 ├── Assets/Characters/             i pacchetti personaggi
 │   ├── dr-thh/                    metadata.json + character-code/ + character-image/
+│   ├── fr-ud/                     pacchetto OC, work in progress
 │   └── custom/                    solo file .example: ignorato dallo scanner
-├── Scenes/                        quattro scene, ognuna col solo nodo radice
-│   ├── MainMenu.tscn
-│   ├── PackageSelect.tscn
-│   ├── Supervision.tscn
-│   └── HeadlessCheck.tscn
+├── Scenes/
+│   ├── MainMenu.tscn              schermata intera
+│   ├── PackageSelect.tscn         schermata intera
+│   ├── Supervision.tscn           schermata intera
+│   ├── HeadlessCheck.tscn         verifica senza interfaccia
+│   └── Components/                componenti riusabili, uno per file
+│       ├── Marker.tscn            segnalino di un personaggio
+│       ├── FloorSlab.tscn         un piano nella sezione
+│       ├── RoomCell.tscn          una stanza nella pianta
+│       ├── RosterRow.tscn         una riga dell'elenco partecipanti
+│       └── PackageRow.tscn        una riga dell'elenco pacchetti
 ├── Shaders/grayscale.gdshader     desatura i segnalini dei deceduti
 └── Scripts/
     ├── Data/                      caricamento pacchetti
@@ -64,21 +72,45 @@ slopanronpa-infinite-despair/
     │   ├── MapData.cs
     │   ├── RosterBuilder.cs
     │   └── GameSession.cs
-    ├── UI/
-    │   ├── UiTheme.cs
-    │   ├── MarkerFactory.cs
-    │   ├── MainMenu.cs
-    │   ├── PackageSelect.cs
-    │   └── Supervision.cs
+    ├── UI/                        solo logica, nessuno stile
+    │   ├── Marker.cs  FloorSlab.cs  RoomCell.cs  RosterRow.cs  PackageRow.cs
+    │   ├── MainMenu.cs  PackageSelect.cs  Supervision.cs
+    ├── Autoload/mcp_interaction_server.gd
     └── Tests/HeadlessCheck.cs
 ```
 
-**Le scene `.tscn` contengono solo il nodo radice con lo script attaccato.** Tutta
-l'interfaccia è costruita da codice in `_Ready()`. È una scelta deliberata: più facile da
-leggere e versionare di un `.tscn` complesso, e modificabile senza aprire l'editor. Se in
-futuro preferisci costruirle nell'editor, i metodi `Build*` sono i punti da sostituire.
+**L'interfaccia vive nelle scene, non nel codice.** Layout, testi statici, ancoraggi,
+margini e stile stanno nei `.tscn` e in `UI/Theme.tres`. Gli script C# fanno solo due
+cose: leggere i nodi con `GetNode` e riempirli di dati.
 
----
+### `UI/Theme.tres` — il sistema di stile
+
+Un Theme di Godot, modificabile dal Theme editor senza toccare una riga di codice.
+Nessun colore e nessuno stylebox è più scritto in C#. Le scene scelgono l'aspetto con
+`theme_type_variation`, che è la variante di tipo del tema.
+
+| Famiglia | Varianti |
+| --- | --- |
+| Pannelli | `PanelBar` `PanelSlab` `PanelSlabSelected` `PanelSlabLocked` `PanelRoom` `PanelRoomElevator` `PanelRoomBody` `PanelStatus` `PanelStatusAmber` `PanelStatusPink` `PanelRowHighlight` `PanelRowPlain` `PanelMarker` `PanelShaft` |
+| Testo | `LabelTitle` `LabelSubtitle` `LabelBig` `LabelH2` `LabelH3` `LabelDim` `LabelFaint` `LabelTiny` `LabelStat` `LabelStatKey` `LabelAmber` `LabelAmberBig` `LabelPink` `LabelPinkBig` `LabelRoom` `LabelMarkerName` |
+| Pulsanti | `ButtonPrimary` `ButtonInvisible`, più lo stile base di `Button` |
+
+Cambiare il colore d'accento del gioco significa cambiare un valore in `Theme.tres`:
+si propaga a pulsanti primari, bordo del piano selezionato e barra di convergenza.
+
+### Componenti riusabili
+
+Ogni componente è una scena con il proprio script, istanziata dal codice con un metodo
+`Create(...)` statico. Aggiungere un elemento alla UI non vuol dire costruire nodi a mano:
+vuol dire istanziare il componente giusto.
+
+| Componente | `Create(...)` riceve | Costanti |
+| --- | --- | --- |
+| `Marker` | definizione, lato, deceduto, mostra nome | `BorderRatio = 0.068f`, `RadiusRatio = 0.14f` |
+| `FloorSlab` | piano, presenti, selezionato, cadavere, nota, callback | `MarkerSize = 20` |
+| `RoomCell` | stanza, occupanti, ascensore attivo, cadavere | `MarkerSize = 34`, `RowHeight = 86` |
+| `RosterRow` | partecipante, posizione, evidenziato | `MarkerSize = 26` |
+| `PackageRow` | pacchetto, callback | — |
 
 ## Flusso fra le scene
 
@@ -110,6 +142,9 @@ Un personaggio. Gli array `name` e `ultimate` del JSON hanno due slot `[usato, v
 | `TrueName` | string | nome reale — `name[1]`, oppure `DisplayName` se lo slot è vuoto |
 | `DisplayUltimate` | string | ultimate pubblico — `ultimate[0]` |
 | `SecretUltimate` | string | ultimate segreto (Despair/Hope) — `ultimate[1]` |
+| `Sex` | Sex | dalla chiave `"sex"`: `M` → Male, `F` → Female, `NB` → NonBinary |
+| `Subject` `Object` `Possessive` | string | pronomi inglesi (`he/she/they`…), per i prompt cloud |
+| `SexTag` | string | sigla per la UI: `M`, `F`, `NB`, `?` se non dichiarato |
 | `Description` `Backstory` `Behaviour` | string | testi del personaggio |
 | `ImagePath` | string | percorso `res://` del segnalino; vuoto se manca |
 | `PackageId` | string | pacchetto di provenienza |
@@ -117,6 +152,9 @@ Un personaggio. Gli array `name` e `ultimate` del JSON hanno due slot `[usato, v
 | `Marker` | Texture2D? | texture caricata pigramente |
 | `IsDisguised` | bool | `TrueName != DisplayName` |
 | `ShortName` | string | primo nome, per le etichette sulla mappa |
+
+Un valore `sex` assente o non riconosciuto diventa `Sex.Unspecified`, registra un avviso
+nel pacchetto e usa i pronomi neutri. Il caricamento non fallisce mai per questo.
 
 ### `CharacterPackage`
 
@@ -151,6 +189,11 @@ Due dettagli non ovvi:
   appena dentro il bordo bianco (inset 10% del lato), scarta i pixel quasi bianchi e
   prende il colore più frequente. Il ritratto raramente tocca tutti e quattro i lati,
   quindi la moda è lo sfondo. Nessuna tabella colori da mantenere a mano.
+- **Senza immagine c'è comunque un colore.** `FallbackTint` deriva una tinta stabile
+  dall'hash FNV dell'id, con saturazione e luminosità in una banda stretta. Serve ai
+  pacchetti ancora senza artwork, dove altrimenti tutti i segnalini uscirebbero dello
+  stesso grigio: con 16 personaggi e zero PNG restano comunque distinguibili. Appena
+  l'immagine esiste, `SampleBackground` la sovrascrive.
 
 ---
 
@@ -228,48 +271,31 @@ Piani: `scuola5` `scuola4` (bloccati) · `scuola3` `scuola2` `scuola1` · `dorm2
 
 ## UI
 
-### `UiTheme`
+### Come si legge una schermata
 
-Palette (`Bg` `Surface` `Border` `Text` `TextDim` `Accent` `Amber` …) e costruttori:
-`Panel()` `Padded()` `MakeLabel()` `StyleButton()` `Background()`.
-
-### `MarkerFactory`
+Ogni schermata è una scena con la struttura statica completa. Lo script trova i nodi che
+deve riempire e lascia stare tutto il resto. Esempio da `Supervision.cs`:
 
 ```csharp
-static Control Build(CharacterDefinition def, int size, bool dead = false)
-static Control BuildWithName(CharacterDefinition def, int size, bool dead, bool showName = true)
+const string body = "Margin/Page/Body";
+_schoolTower = GetNode<VBoxContainer>($"{body}/BuildingPanel/Column/Towers/SchoolTower");
+_planRows    = GetNode<VBoxContainer>($"{body}/PlanPanel/Scroll/Column/Rows");
 ```
 
-Il formato dell'asset è **296×296 con bordo bianco di 20px, cioè il 6,8% del lato**.
-`BorderRatio = 0.068f` e `RadiusRatio = 0.14f` ricalcolano bordo e raggio in proporzione a
-ogni dimensione, invece di fissarli: così il segnalino resta leggibile da 18px a 64px senza
-che il bordo mangi il viso. Senza ritratto mostra le iniziali, con il colore del testo che
-si inverte secondo la luminosità del fondo.
+I contenitori che il codice riempie sono quelli con un nome parlante: `SchoolTower`,
+`DormTower`, `Rows`, `PackageList`, `MarkerGrid`, `Errors`, `WarningsList`. Rinominare un
+nodo nell'editor rompe il `GetNode` corrispondente: sono l'unico accoppiamento fra scene
+e codice.
 
-Tre taglie in uso, definite come costanti in `Supervision`:
+| Scena | Script | Cosa fa lo script |
+| --- | --- | --- |
+| `MainMenu.tscn` | `MainMenu.cs` (21 righe) | collega due pulsanti |
+| `PackageSelect.tscn` | `PackageSelect.cs` | elenco pacchetti, dettaglio, avvio |
+| `Supervision.tscn` | `Supervision.cs` | `Refresh()` → barra, edificio, pianta, roster |
 
-| Costante | px | Dove |
-| --- | ---: | --- |
-| `MarkerStack` | 20 | sezione dell'edificio |
-| `MarkerPlan` | 34 | pianta del piano |
-| `MarkerRoster` | 26 | elenco partecipanti |
-
-I deceduti ricevono `Shaders/grayscale.gdshader` (uniform `amount` e `dim`), condiviso da
-tutte le istanze.
-
-### Le tre schermate
-
-| Scena | Metodi principali |
-| --- | --- |
-| `MainMenu` | `_Ready()`, `MakePlaceholder()` — solo "Gioca" è attivo |
-| `PackageSelect` | `BuildList()` `Select(pkg)` `OnStart()` — elenco, anteprima segnalini, avvisi |
-| `Supervision` | `Refresh()` → `BuildTopBar()` `BuildBuilding()` `BuildPlan()` `BuildRoster()` |
-
-`Supervision.Refresh()` ricostruisce tutto da zero a ogni cambio di fase o di piano. Va
-bene a queste dimensioni; se diventerà pesante, il punto da ottimizzare è aggiornare i
-nodi esistenti invece di ricrearli.
-
----
+`Supervision.Refresh()` ricostruisce tutto da zero a ogni cambio di fase o di piano.
+Va bene a queste dimensioni; se diventerà pesante, il punto da ottimizzare è aggiornare i
+componenti esistenti invece di ricrearli.
 
 ## Implementato vs da implementare
 
@@ -282,6 +308,8 @@ nodi esistenti invece di ricrearli.
 | Regola identità | invariante nome/persona, verificata su 500 estrazioni |
 | Navigazione | tre scene, autoload, stato condiviso |
 | Supervisione | sezione edificio, pianta, roster, barra di fase, vano ascensore |
+| Sistema di stile | `UI/Theme.tres` con 32 varianti di tipo, zero stile in C# |
+| Componenti | cinque scene riusabili istanziate dal codice |
 | Verifica | `HeadlessCheck` eseguibile in CI |
 
 ### Da fare, in ordine di dipendenza
@@ -299,37 +327,84 @@ nodi esistenti invece di ricrearli.
 | 9 | **Convergenza autonoma** + scorta a chi non arriva | `GameSession.SetPhase` |
 | 10 | **Class Trial** — dibattito, prove, voto con doppio controllo | nuova scena |
 
+Fuori da questa scaletta e in attesa del documento della mappa: **rifinitura di mappa e
+grafica**, per avvicinarsi alla planimetria reale di Danganronpa e per le scelte stilistiche.
+
 Il dettaglio di 3, 4 e 6 è in [`01-azioni-e-sensori.md`](01-azioni-e-sensori.md), già
 validato contro il server Rizzo-Flow reale.
 
 ---
 
+## Guidare il gioco da fuori (MCP)
+
+`Scripts/Autoload/mcp_interaction_server.gd` è registrato come autoload `McpInteractionServer`
+e apre un TCP su `127.0.0.1:9090` **quando il gioco è in esecuzione** — non nell'editor.
+Da lì i tool `game_*` del server MCP di Godot possono leggere l'albero delle scene,
+simulare clic e catturare screenshot.
+
+Due cose da sapere:
+
+- i tool `game_*` funzionano solo su un processo **lanciato dal server MCP** (`run_project`),
+  non su un'istanza avviata a mano;
+- un clic su un pulsante va preceduto da un `game_mouse_move` sulla stessa posizione,
+  altrimenti non viene raccolto.
+
+Se un giorno distribuirai una build, conviene rendere l'autoload condizionale
+(`OS.IsDebugBuild()`): altrimenti la porta si apre anche per chi gioca.
+
 ## Dove mettere le mani
 
+**Cambiare colori, font, bordi, raggi, spaziature** — `UI/Theme.tres`, dall'editor
+(Theme editor) o a mano. Non serve toccare C#. Il colore dei personaggi fa eccezione:
+viene dal PNG, vedi `SampleBackground` / `FallbackTint`.
+
+**Cambiare il layout di una schermata** — la sua scena in `Scenes/`. Finché i nodi che il
+codice riempie mantengono il nome, lo script continua a funzionare.
+
+**Cambiare l'aspetto di un segnalino, di un piano, di una stanza** — la scena del
+componente in `Scenes/Components/`. La modifica si propaga a ogni istanza.
+
+**Cambiare la dimensione dei segnalini** — la costante `MarkerSize` nel componente che li
+contiene (`FloorSlab`, `RoomCell`, `RosterRow`), non nel tema: è una misura, non uno stile.
+
 **Aggiungere un pacchetto** — crea `Assets/Characters/<id>/` con `metadata.json`,
-`character-code/` e `character-image/` (PNG 296×296). Nessun codice da toccare: lo
-scanner lo trova da solo e `PackageSelect` lo mostra.
+`character-code/` e `character-image/` (PNG 296×296). Nessun codice da toccare.
 
 **Cambiare la mappa** — `MapData.BuildFloors()`. `Cols`/`Rows` sono l'impronta nella
-griglia a 6 colonne.
-
-**Cambiare i colori** — `UiTheme`. Il colore dei personaggi no: viene dal PNG.
-
-**Cambiare la dimensione dei segnalini** — le tre costanti in cima a `Supervision`.
+griglia a 6 unità.
 
 **Collegare la simulazione** — `GameSession.StartSimulation` e `SetPhase` sono i due punti
-di innesto. La UI legge solo lo stato, quindi si aggiorna da sola chiamando
-`Supervision.Refresh()`.
-
----
+di innesto. La UI legge solo lo stato, quindi si aggiorna chiamando `Supervision.Refresh()`.
 
 ## Trappole note
 
-**`GridContainer` non supporta lo span.** Nella pianta una stanza larga N colonne occupa
-comunque **una cella**, con una larghezza minima proporzionale (`room.Cols * 74`). Il
-risultato è una griglia a blocchi, non una planimetria fedele. Per una pianta vera servirà
-un layout personalizzato (`Control` con `_Notification(NotificationSortChildren)`) oppure
-posizionamento assoluto.
+**`GridContainer` non supporta lo span** — risolto, ma vale la pena sapere perché. La
+pianta non usa più `GridContainer`: le stanze sono impaccate in righe da `PlanColumns`
+unità, e dentro una riga ogni stanza prende una frazione della larghezza pari alle sue
+colonne (`SizeFlagsStretchRatio = span`). Così la pianta si adatta al pannello. Resta
+un'approssimazione: le stanze non hanno posizioni reali, solo un ordine e una larghezza.
+
+**Uno `ScrollContainer` non vincola la larghezza del figlio.** Dimensiona il figlio alla
+sua dimensione minima e lo lascia scorrere, quindi una pianta "adattiva" dentro uno
+ScrollContainer scorreva in orizzontale invece di restringersi. Serve
+`HorizontalScrollMode = ScrollMode.Disabled`.
+
+**Gli enum nei `.tscn` sono numeri, e sbagliarli non dà errore.** `stretch_mode = 1` su un
+`TextureRect` è `TILE`, non `SCALE`: i segnalini mostravano l'angolo bianco dell'immagine da
+296px affiancata dentro un riquadro da 32, senza una sola riga di avviso. Il valore giusto è
+`stretch_mode = 0`. Quando si scrive una scena a mano, ogni enum va verificato contro la
+documentazione della classe: il formato `.tscn` non li valida.
+
+**`Button` non è un container.** Aggiungere figli a un Button non ne cambia la dimensione
+minima: con molti segnalini questi debordavano fuori dal riquadro del piano. I riquadri
+sono ora `PanelContainer`, che prendono la dimensione dal contenuto, con sopra un
+`ClickOverlay` — un Button piatto con stylebox vuote, a tutta area, che raccoglie il clic
+senza influenzare la dimensione. È il pattern da riusare per qualsiasi riquadro cliccabile
+con contenuto variabile.
+
+**`HSplitContainer.SplitOffsets` è un offset relativo**, non una larghezza. Impostarlo a
+380 spingeva il divisore 380px oltre la posizione di default, fuori dalla finestra. La
+selezione pacchetti usa un `HBoxContainer` con `SizeFlagsStretchRatio`.
 
 **Il JSON dei personaggi va escapato.** `mukuro-disguise.json` conteneva virgolette non
 escapate dentro `description` e veniva scartato in silenzio — il caricatore registrava

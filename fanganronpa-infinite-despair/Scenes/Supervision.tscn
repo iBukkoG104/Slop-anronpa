@@ -1,0 +1,295 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/UI/Supervision.cs" id="1_sup"]
+[ext_resource type="Theme" path="res://UI/Theme.tres" id="2_theme"]
+
+[node name="Supervision" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_sup")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.047059, 0.047059, 0.066667, 1)
+
+[node name="Empty" type="CenterContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Column" type="VBoxContainer" parent="Empty"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Message" type="Label" parent="Empty/Column"]
+layout_mode = 2
+theme_type_variation = &"LabelH2"
+text = "Nessuna partita in corso."
+horizontal_alignment = 1
+
+[node name="BackButton" type="Button" parent="Empty/Column"]
+custom_minimum_size = Vector2(200, 40)
+layout_mode = 2
+theme_type_variation = &"ButtonPrimary"
+text = "Torna al menu"
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Page" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TopBar" type="PanelContainer" parent="Margin/Page"]
+layout_mode = 2
+theme_type_variation = &"PanelBar"
+
+[node name="Row" type="HBoxContainer" parent="Margin/Page/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Brand" type="Label" parent="Margin/Page/TopBar/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"LabelH2"
+text = "Fanganronpa"
+
+[node name="Chapter" type="VBoxContainer" parent="Margin/Page/TopBar/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 0
+
+[node name="Key" type="Label" parent="Margin/Page/TopBar/Row/Chapter"]
+layout_mode = 2
+theme_type_variation = &"LabelStatKey"
+text = "CAPITOLO"
+
+[node name="Value" type="Label" parent="Margin/Page/TopBar/Row/Chapter"]
+layout_mode = 2
+theme_type_variation = &"LabelStat"
+text = "1"
+
+[node name="Turn" type="VBoxContainer" parent="Margin/Page/TopBar/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 0
+
+[node name="Key" type="Label" parent="Margin/Page/TopBar/Row/Turn"]
+layout_mode = 2
+theme_type_variation = &"LabelStatKey"
+text = "TURNO"
+
+[node name="Value" type="Label" parent="Margin/Page/TopBar/Row/Turn"]
+layout_mode = 2
+theme_type_variation = &"LabelStat"
+text = "1"
+
+[node name="Alive" type="VBoxContainer" parent="Margin/Page/TopBar/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 0
+
+[node name="Key" type="Label" parent="Margin/Page/TopBar/Row/Alive"]
+layout_mode = 2
+theme_type_variation = &"LabelStatKey"
+text = "VIVI"
+
+[node name="Value" type="Label" parent="Margin/Page/TopBar/Row/Alive"]
+layout_mode = 2
+theme_type_variation = &"LabelStat"
+text = "0/0"
+
+[node name="Status" type="PanelContainer" parent="Margin/Page/TopBar/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"PanelStatus"
+
+[node name="Row" type="HBoxContainer" parent="Margin/Page/TopBar/Row/Status"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PhaseTag" type="Label" parent="Margin/Page/TopBar/Row/Status/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"LabelDim"
+text = "Vita Quotidiana · nessun evento in corso"
+
+[node name="Bar" type="ProgressBar" parent="Margin/Page/TopBar/Row/Status/Row"]
+custom_minimum_size = Vector2(120, 6)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+visible = false
+show_percentage = false
+
+[node name="Detail" type="Label" parent="Margin/Page/TopBar/Row/Status/Row"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"LabelAmberBig"
+text = ""
+
+[node name="PhaseButtons" type="HBoxContainer" parent="Margin/Page/TopBar/Row"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Exploration" type="Button" parent="Margin/Page/TopBar/Row/PhaseButtons"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "Esplorazione"
+
+[node name="Investigation" type="Button" parent="Margin/Page/TopBar/Row/PhaseButtons"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "Investigazione"
+
+[node name="Convergence" type="Button" parent="Margin/Page/TopBar/Row/PhaseButtons"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "Convergenza"
+
+[node name="MenuButton" type="Button" parent="Margin/Page/TopBar/Row"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Menu"
+
+[node name="Body" type="HBoxContainer" parent="Margin/Page"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="BuildingPanel" type="PanelContainer" parent="Margin/Page/Body"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Margin/Page/Body/BuildingPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="Margin/Page/Body/BuildingPanel/Column"]
+layout_mode = 2
+theme_type_variation = &"LabelH3"
+text = "Edificio"
+
+[node name="Hint" type="Label" parent="Margin/Page/Body/BuildingPanel/Column"]
+layout_mode = 2
+theme_type_variation = &"LabelDim"
+text = "Seleziona un piano per vederne la pianta"
+
+[node name="Towers" type="HBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+alignment = 2
+theme_override_constants/separation = 8
+
+[node name="SchoolTower" type="VBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column/Towers"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
+
+[node name="DormWrap" type="VBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column/Towers"]
+custom_minimum_size = Vector2(132, 0)
+layout_mode = 2
+size_flags_vertical = 3
+alignment = 2
+
+[node name="DormTower" type="VBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column/Towers/DormWrap"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="DormOffset" type="Control" parent="Margin/Page/Body/BuildingPanel/Column/Towers/DormWrap"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PlanPanel" type="PanelContainer" parent="Margin/Page/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.2
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Page/Body/PlanPanel"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Column" type="VBoxContainer" parent="Margin/Page/Body/PlanPanel/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Head" type="HBoxContainer" parent="Margin/Page/Body/PlanPanel/Scroll/Column"]
+layout_mode = 2
+
+[node name="FloorName" type="Label" parent="Margin/Page/Body/PlanPanel/Scroll/Column/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"LabelH2"
+text = "Piano"
+
+[node name="Count" type="Label" parent="Margin/Page/Body/PlanPanel/Scroll/Column/Head"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"LabelDim"
+text = "0 presenti"
+
+[node name="Note" type="Label" parent="Margin/Page/Body/PlanPanel/Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"LabelFaint"
+text = "Stanze provvisorie — la suddivisione definitiva non è ancora decisa"
+
+[node name="Rows" type="VBoxContainer" parent="Margin/Page/Body/PlanPanel/Scroll/Column"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="RosterPanel" type="PanelContainer" parent="Margin/Page/Body"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Page/Body/RosterPanel"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Column" type="VBoxContainer" parent="Margin/Page/Body/RosterPanel/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Heading" type="Label" parent="Margin/Page/Body/RosterPanel/Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"LabelH3"
+text = "Partecipanti"
+
+[node name="PackageName" type="Label" parent="Margin/Page/Body/RosterPanel/Scroll/Column"]
+layout_mode = 2
+theme_type_variation = &"LabelTiny"
+text = ""
+
+[node name="Rows" type="VBoxContainer" parent="Margin/Page/Body/RosterPanel/Scroll/Column"]
+layout_mode = 2
+theme_override_constants/separation = 2

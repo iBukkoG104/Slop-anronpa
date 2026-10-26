@@ -1,0 +1,41 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/UI/RoomCell.cs" id="1_room"]
+[ext_resource type="Theme" path="res://UI/Theme.tres" id="2_theme"]
+
+[node name="RoomCell" type="PanelContainer"]
+custom_minimum_size = Vector2(64, 86)
+size_flags_horizontal = 3
+theme = ExtResource("2_theme")
+theme_type_variation = &"PanelRoom"
+script = ExtResource("1_room")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Head" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+
+[node name="RoomName" type="Label" parent="Body/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"LabelRoom"
+text = "Stanza"
+autowrap_mode = 3
+
+[node name="ElevatorIcon" type="Label" parent="Body/Head"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"LabelAmber"
+text = "▮"
+
+[node name="Spacer" type="Control" parent="Body"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Occupants" type="HFlowContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4

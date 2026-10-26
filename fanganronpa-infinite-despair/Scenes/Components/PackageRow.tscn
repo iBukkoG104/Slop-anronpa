@@ -1,0 +1,25 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/UI/PackageRow.cs" id="1_pkg"]
+[ext_resource type="Theme" path="res://UI/Theme.tres" id="2_theme"]
+
+[node name="PackageRow" type="Button"]
+custom_minimum_size = Vector2(0, 62)
+theme = ExtResource("2_theme")
+toggle_mode = true
+script = ExtResource("1_pkg")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="PackName" type="Label" parent="Body"]
+layout_mode = 2
+theme_type_variation = &"LabelH3"
+text = "Pacchetto"
+
+[node name="Detail" type="Label" parent="Body"]
+layout_mode = 2
+theme_type_variation = &"LabelTiny"
+text = "0 personaggi"

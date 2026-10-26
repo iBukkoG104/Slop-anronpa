@@ -1,0 +1,51 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/UI/FloorSlab.cs" id="1_slab"]
+[ext_resource type="Theme" path="res://UI/Theme.tres" id="2_theme"]
+
+[node name="FloorSlab" type="PanelContainer"]
+custom_minimum_size = Vector2(0, 54)
+theme = ExtResource("2_theme")
+theme_type_variation = &"PanelSlab"
+script = ExtResource("1_slab")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Head" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="FloorName" type="Label" parent="Body/Head"]
+layout_mode = 2
+theme_type_variation = &"LabelDim"
+text = "Piano"
+
+[node name="Spacer" type="Control" parent="Body/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Badge" type="Label" parent="Body/Head"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"LabelTiny"
+text = "CORPO"
+
+[node name="Markers" type="HFlowContainer" parent="Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 3
+theme_override_constants/v_separation = 3
+
+[node name="EmptyLabel" type="Label" parent="Body"]
+layout_mode = 2
+theme_type_variation = &"LabelTiny"
+text = "vuoto"
+
+[node name="Hit" type="Button" parent="."]
+layout_mode = 2
+theme_type_variation = &"ButtonInvisible"
+focus_mode = 0

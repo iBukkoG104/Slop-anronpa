@@ -1,0 +1,42 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/UI/RosterRow.cs" id="1_row"]
+[ext_resource type="Theme" path="res://UI/Theme.tres" id="2_theme"]
+
+[node name="RosterRow" type="PanelContainer"]
+theme = ExtResource("2_theme")
+theme_type_variation = &"PanelRowPlain"
+script = ExtResource("1_row")
+
+[node name="Body" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MarkerSlot" type="MarginContainer" parent="Body"]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Text" type="VBoxContainer" parent="Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 0
+
+[node name="CharName" type="Label" parent="Body/Text"]
+layout_mode = 2
+theme_type_variation = &"LabelDim"
+text = "Nome"
+text_overrun_behavior = 3
+
+[node name="Detail" type="Label" parent="Body/Text"]
+layout_mode = 2
+theme_type_variation = &"LabelTiny"
+text = "M · Ultimate"
+text_overrun_behavior = 3
+
+[node name="Where" type="Label" parent="Body"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"LabelTiny"
+text = "Stanza"
+horizontal_alignment = 2

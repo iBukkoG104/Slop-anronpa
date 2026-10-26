@@ -7,3 +7,6 @@ claude --resume *
 # Python del banco di prova
 __pycache__/
 *.pyc
+
+# Output generato da graphify
+graphify-out/
