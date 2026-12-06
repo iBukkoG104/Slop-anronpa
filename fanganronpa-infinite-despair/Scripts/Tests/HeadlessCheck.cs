@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Fanganronpa.Core;
+using Fanganronpa.UI;
 using Fanganronpa.Data;
 
 namespace Fanganronpa.Tests;
@@ -106,6 +108,20 @@ public partial class HeadlessCheck : Node
         foreach (var kv in seenCombos.OrderByDescending(k => k.Value))
             GD.Print($"   {kv.Value,4}x  {kv.Key}");
 
+        // La selezione del cast: invariante a mano e a caso, taglie da 6 a 32,
+        // personaggi pescati da piu' pacchetti insieme.
+        failures += SelectionChecks.Run();
+
+        // La planimetria della Hope's Peak: integrita' delle stanze e grafo di adiacenze.
+        failures += MapChecks.Run();
+
+        // La memoria dei personaggi: budget di token e distribuzione dei fatti.
+        failures += MemoryChecks.Run();
+
+        // I due client di rete: forma delle richieste e lettura di risposte registrate,
+        // senza bisogno di server attivi né di chiave API.
+        failures += ClientChecks.RunOffline();
+
         // Le tre schermate vengono costruite davvero: _Ready gira e si vedono
         // eventuali null reference o usi sbagliati delle API di Godot.
         CallDeferred(nameof(CheckScenes), failures, main.Id);
@@ -123,6 +139,7 @@ public partial class HeadlessCheck : Node
             "res://Scenes/MainMenu.tscn",
             "res://Scenes/PackageSelect.tscn",
             "res://Scenes/Supervision.tscn",
+            "res://Scenes/Options.tscn",
         })
         {
             var packed = GD.Load<PackedScene>(path);
@@ -140,8 +157,78 @@ public partial class HeadlessCheck : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
 
+        // La pianta deve restare una pianta.
+        if (session != null) failures += await CheckPlanOverlaps(session);
+
+        // Il server Rizzo-Flow vero, se gira: unica verifica che il formato sul filo
+        // sia ancora quello atteso. Saltata senza fallire quando il server non c'e'.
+        failures += await ClientChecks.ProbeRizzoAsync();
+
         GD.Print(failures == 0 ? "== TUTTO OK" : $"== {failures} PROBLEMI");
         GetTree().Quit(failures == 0 ? 0 : 1);
+    }
+
+    /// <summary>
+    /// Monta ogni piano come lo monta la schermata di supervisione e misura i rettangoli
+    /// che escono dal layout di Godot: <b>nessuna stanza deve finire addosso a un'altra</b>.
+    ///
+    /// <para>Serve perché il difetto si vede solo a layout fatto. Una cella il cui ingombro
+    /// minimo supera il riquadro che le spetta viene disegnata lo stesso, più grande, e
+    /// sborda sulla vicina: la geometria della mappa resta giusta e lo schermo no. Controllare
+    /// le coordinate non basta, bisogna guardare i pixel.</para>
+    /// </summary>
+    private async Task<int> CheckPlanOverlaps(GameSession session)
+    {
+        const float larghezza = 1220f;
+        int problemi = 0, segnalati = 0;
+
+        var host = new Control { CustomMinimumSize = new Vector2(larghezza, 900) };
+        AddChild(host);
+
+        foreach (var floor in session.Floors)
+        {
+            var grid = new PlanGrid();
+            host.AddChild(grid);
+            grid.Begin(floor.GridWidth, floor.GridHeight);
+
+            var messe = new List<(string Nome, Control Cella)>();
+
+            foreach (var room in floor.Rooms)
+            {
+                var cella = RoomCell.Create(room, session.InRoom(floor.Id, room.Id).ToList(), false, false);
+                grid.Place(cella, room);
+                messe.Add((room.Name, cella));
+            }
+
+            grid.Size = new Vector2(larghezza, grid.GetCombinedMinimumSize().Y);
+
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+            var celle = messe
+                .Select(m => (m.Nome, Rect: new Rect2(m.Cella.Position, m.Cella.Size)))
+                .ToList();
+
+            for (int i = 0; i < celle.Count; i++)
+            for (int j = i + 1; j < celle.Count; j++)
+            {
+                if (!celle[i].Rect.Intersects(celle[j].Rect)) continue;
+
+                problemi++;
+                if (segnalati++ < 6)
+                    GD.Print($"!! FALLITO {floor.Id}: «{celle[i].Nome}» {celle[i].Rect} e "
+                           + $"«{celle[j].Nome}» {celle[j].Rect} si sovrappongono a schermo");
+            }
+
+            grid.QueueFree();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        host.QueueFree();
+        GD.Print(problemi == 0
+            ? "   pianta: nessuna stanza si accavalla a schermo"
+            : $"   pianta: {problemi} sovrapposizioni a schermo");
+        return problemi;
     }
 
     /// <summary>Verifica l'invariante di identita' su molte estrazioni da un pacchetto.</summary>

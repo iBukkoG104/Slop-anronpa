@@ -10,9 +10,7 @@ public partial class RoomCell : PanelContainer
     private static readonly PackedScene Scene = GD.Load<PackedScene>("res://Scenes/Components/RoomCell.tscn");
 
     /// <summary>Lato dei segnalini nella pianta.</summary>
-    public const int MarkerSize = 34;
-    /// <summary>Altezza di una riga della pianta.</summary>
-    public const int RowHeight = 86;
+    public const int MarkerSize = 44;
 
     private Label _name = null!;
     private Label _elevator = null!;
@@ -39,12 +37,21 @@ public partial class RoomCell : PanelContainer
                            : elevatorActive ? "PanelRoomElevator"
                            : "PanelRoom";
 
-        _name.Text = room.Name;
+        _name.Text = room.PlanLabel;
         _elevator.Visible = room.Elevator;
-        CustomMinimumSize = new Vector2(CustomMinimumSize.X, room.Rows * RowHeight);
+
+        // Il nome può essere troncato in una cella stretta, quindi per esteso sta nel
+        // tooltip insieme a cosa c'è dentro: la pianta resta leggibile, la descrizione
+        // resta a portata di mouse.
+        TooltipText = room.Description.Length > 0
+            ? $"{room.Name}\n\n{room.Description}"
+            : room.Name;
+
+        if (room.Locked && room.LockNote.Length > 0)
+            TooltipText += $"\n\n[chiusa] {room.LockNote}";
 
         foreach (Node c in _occupants.GetChildren()) c.QueueFree();
         foreach (var p in inside)
-            _occupants.AddChild(Marker.Create(p.Character, MarkerSize, !p.Alive, showName: true));
+            _occupants.AddChild(Marker.Create(p.Character, MarkerSize, !p.Alive, showName: false));
     }
 }

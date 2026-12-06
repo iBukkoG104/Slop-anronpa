@@ -29,6 +29,7 @@ quindi è usabile in CI.
 
 | | |
 | --- | ---: |
+| Finestra | parte a schermo intero, `stretch` **disabled**; F11 entra ed esce |
 | Godot | 4.7.2 (godot-mono) |
 | Target framework | net8.0 |
 | SDK | Godot.NET.Sdk/4.7.2 |
@@ -234,15 +235,111 @@ Mai `junko+disguise`, mai `disguise+normal`.
 
 ### `MapData`
 
-`BuildFloors()` restituisce gli 8 piani dall'alto in basso. `Room` è un record
-`(Id, Name, Cols, Rows, Elevator)`; `Cols`/`Rows` sono l'impronta nella griglia della pianta.
+La planimetria è **disegnata per il gioco**, non ricalcata dall'originale: **112 stanze su
+8 piani**, con coordinate vere su una griglia.
 
-Piani: `scuola5` `scuola4` (bloccati) · `scuola3` `scuola2` `scuola1` · `dorm2` `dorm1` ·
-`basement` (si sblocca in convergenza).
+I cinque piani della scuola seguono tutti la stessa pianta, perché chi guarda impari
+l'edificio una volta sola:
 
-> **Le stanze sono provvisorie.** Il grafo di adiacenze — quali stanze confinano, dove sono
-> le scale, quali passaggi si aprono con gli sblocchi — **non è ancora modellato**. È il
-> prossimo pezzo di design, e serve sia al movimento sia al sistema degli alibi.
+```
+  x=0        x=1 .. x=12                 x=13
+  ┌────┬───────────────────────────────┬────┐
+  │    │  ala nord      (y=0, alta 2)  │    │
+  │scala├──────────────────────────────┤scala│
+  │ovest│  CORRIDOIO     (y=2, alta 1) │ est │
+  │    ├───────────────────────────────┤    │
+  │    │  ala sud       (y=3, alta 2)  │    │
+  └────┴───────────────────────────────┴────┘
+```
+
+Le scale stanno nei torrini alle due estremità. Il dormitorio ha una pianta sua: due bande
+comuni attorno al corridoio principale e, sotto, un'**ala notte** con le camere su due file
+ai lati del proprio corridoio — generate una per partecipante, da 6 a 32.
+
+I cinque piani in breve: **1°** ingresso, palestra, infermeria, MonoShop e il vano
+dell'ascensore; **2°** la **libreria** con l'archivio, aule e la stanza segreta dietro il
+bagno; **3°** piscina, sala ricreazione, sauna; **4°** i laboratori (chimica, fisica, arte,
+musica, tutti insonorizzati o pieni di arnesi); **5°** l'ala chiusa — **Lab. biologia che
+fa da obitorio**, sala server, sala di controllo di Monokuma, ufficio del preside, dojo e
+giardino botanico.
+`BuildFloors(students)` li restituisce dall'alto in basso.
+
+Piani: `scuola5` `scuola4` `scuola3` `scuola2` `scuola1` · `dorm2` `dorm1` · `basement`.
+
+#### Il modello di movimento
+
+Ogni piano ha un **corridoio** che fa da snodo; le stanze si affacciano su di esso. Le
+sotto-stanze (`ParentId`) si raggiungono **solo attraversando la stanza madre**: in cucina
+si entra dalla caffetteria, negli archivi dalla libreria, nella sauna dalle terme. È ciò
+che rende verificabili gli alibi — due personaggi possono essersi visti solo se erano in
+stanze collegate.
+
+Le **scale** sono una stanza per piano e sbarcano sul *pianerottolo gemello*, non nel
+corridoio dell'altro piano: una rampa è la stessa cosa vista dai due lati, ed è l'unico
+modo perché il collegamento risulti reciproco.
+
+| Campo di `Room` | Effetto |
+| --- | --- |
+| `ParentId` | annida la stanza: unica via d'accesso |
+| `IsCorridor` | lo snodo del piano, uno per piano |
+| `StairsTo` | id del piano collegato |
+| `Locked` + `LockNote` | chiusa; `Hidden` = esiste ma va scoperta |
+| `AlsoConnects` | collegamenti che l'albero non copre, anche fra piani (`"dorm1/corrscuola"`) |
+| `Affordances` | cosa offre la stanza: vedi sotto |
+| `OwnerId` | se è la stanza di uno studente |
+| `Cols` `Rows` | impronta nella griglia della pianta |
+
+#### Affordance
+
+`[Flags] Affordance` dice cosa una stanza mette a disposizione: `Weapon` `Blade` `Blunt`
+`Water` `Fire` `Disposal` `Concealment` `Medical` `Chemicals` `Tools` `Surveillance`
+`Records` `Soundproof` `Lockable`.
+
+`Weapon` è la **precondizione dura** dell'omicidio (punto 6): il programma madre la
+verifica sul game state, non la chiede mai a Rizzo-Flow. Al capitolo 1 ci sono 20 stanze
+con un'arma, la cucina fra queste.
+
+#### Stanze degli studenti
+
+Non sono scritte in `MapData`: ne viene creata una per partecipante, perché il roster va da
+6 a 32 (punto 4b, **risolto**). Il kit nei cassetti cambia col sesso — cucito con le
+forbici (`Blade`, `Lockable`: la studentessa può chiudersi nel bagno), carpenteria col
+martello (`Blunt`, `Tools`) — quindi **ogni stanza è un'occasione**, oltre che insonorizzata.
+
+#### API
+
+| Metodo | Cosa fa |
+| --- | --- |
+| `BuildFloors(students)` | costruisce l'edificio, stanze degli studenti incluse |
+| `Reachable(floors, floorId, roomId, ignoreLocks)` | le stanze raggiungibili in un passo |
+| `Accessible(floor, room)` | vero se ci si entra davvero: risale tutta la catena delle madri |
+| `OpenRooms(floors)` | le stanze dove un personaggio può trovarsi adesso |
+| `ApplyChapterUnlocks(floors, chapter)` | apre i piani che spettano al capitolo |
+
+Costanti: `StartFloor` `TrialFloor` `TrialRoom` `ElevatorFloor` `ElevatorRoom`.
+`StudentRoomId(c)` dà l'id della stanza di un personaggio; include il pacchetto, perché un
+cast misto può pescare lo stesso id interno da due pacchetti diversi.
+
+**All'avvio ciascuno si sveglia nella propria stanza** (`GameSession.StartSimulation`), non
+più sparpagliato a caso: è il primo giorno.
+
+> `Accessible` risale la catena perché *aperta* non basta: la stanza di controllo di
+> Monokuma non è chiusa, ma sta dentro il Datacenter blindato. Senza questo controllo la
+> simulazione ci piazzerebbe dentro un personaggio da cui non esce più — ed è esattamente
+> il bug che `MapChecks` ha trovato.
+
+#### Sblocchi
+
+Un piano per capitolo: `scuola1` e `dorm1` dal capitolo 1, poi `scuola2`…`scuola5`.
+`dorm2` al 4. Il `basement` non segue i capitoli: si apre solo per il Class Trial.
+
+#### Verifica
+
+`Scripts/Tests/MapChecks.cs`, dentro `HeadlessCheck`: integrità (madri, scale, collegamenti),
+**reciprocità di tutti i 196 collegamenti**, raggiungibilità di tutte le 98 stanze, sblocchi
+per capitolo, l'atrio dell'ascensore raggiungibile da ogni stanza aperta (senza, la
+convergenza si pianta per sempre), un'arma disponibile al capitolo 1 (senza, non c'è
+partita) e le stanze degli studenti da 6 a 32.
 
 ### `GameSession` — autoload
 
@@ -311,15 +408,51 @@ componenti esistenti invece di ricrearli.
 | Sistema di stile | `UI/Theme.tres` con 32 varianti di tipo, zero stile in C# |
 | Componenti | cinque scene riusabili istanziate dal codice |
 | Verifica | `HeadlessCheck` eseguibile in CI |
+| Client Rizzo-Flow | `Core/RizzoClient.cs`, domande tipizzate, seriale, astensioni `null` |
+| Client OpenRouter | `Core/OpenRouterClient.cs`, N chiamate parallele, fallimenti isolati |
+| Selezione del cast | a mano, 6–32 studenti, da più pacchetti insieme, conflitti mostrati |
+
+### La pianta si disegna, non si impacchetta
+
+`UI/PlanGrid.cs` posiziona le stanze alle loro coordinate; il pannello decide solo quanto
+sono larghe le celle, mai dove stanno.
+
+> Prima le stanze venivano messe in fila e mandate a capo quando finiva lo spazio, come le
+> parole di un paragrafo. Il grafo delle adiacenze era corretto, ma la pianta non somigliava
+> a un edificio, e la diagnosi ovvia — «le stanze sono nell'ordine sbagliato» — era quella
+> sbagliata: mancava proprio l'idea di *posizione*.
+
+Da qui il controllo che rende la planimetria verificabile: **ogni passaggio fra due stanze
+dello stesso piano deve corrispondere a un muro in comune.** Una porta fra stanze che non
+confinano non esiste. È il test che ha trovato subito un difetto vero nel disegno nuovo —
+l'ala notte era attaccata al corridoio principale nel grafo ma stava altrove sul foglio.
+
+### `Scenes/Options.tscn` — la schermata opzioni
+
+Copre le due cose da cui dipende la simulazione: il **provider LLM** che muove i personaggi
+e il server **Rizzo-Flow** che quantifica.
+
+A sinistra l'elenco dei sette provider, ciascuno con tre stati tenuti distinti — *chiave
+trovata*, *senza chiave* (server locale, non gliene serve una), *nessuna chiave* — perché
+confonderli manda fuori strada chi sta cercando di capire perché un provider non risponde.
+A destra il modello, l'indirizzo, e due pulsanti che toccano la rete: **Elenca modelli**
+(chiede il catalogo) e **Prova il modello** (manda una richiesta da 16 token per verificare
+indirizzo, chiave e nome del modello in un colpo solo). Sotto, l'endpoint di Rizzo-Flow con
+la sua prova, che riporta anche i token di input usati sul budget di contesto.
+
+> **Le chiavi API non si inseriscono qui e non vengono mai mostrate.** La schermata dice
+> soltanto se una chiave è stata trovata e, quando manca, *dove* va messa. Un campo di testo
+> per la chiave la scriverebbe in `settings.cfg`, e da lì verrebbe copiata ovunque.
+
+`Core/AppSettings.cs` salva in `user://settings.cfg`: provider attivo, modello e indirizzo
+per ciascun provider, temperatura, tetto dei token, endpoint di Rizzo. **Nient'altro** —
+in particolare nessun segreto.
 
 ### Da fare, in ordine di dipendenza
 
 | # | Cosa | Dove |
 | --- | --- | --- |
-| 1 | **Grafo di adiacenze delle stanze** — confini, scale, sblocchi | `MapData` |
-| 2 | **Memoria per personaggio** — fatti strutturati + sinossi narrativa | nuovo `Core/Memory.cs` |
-| 3 | **Client OpenRouter** — 15 chiamate parallele `Task.WhenAll` | nuovo `Core/OpenRouterClient.cs` |
-| 4 | **Client Rizzo-Flow** — POST a `127.0.0.1:8017/v1/decisions`, seriale | nuovo `Core/RizzoClient.cs` |
+| 2b | **Prompt cloud** — tiene vivo il movente a ogni turno; dipende dalla memoria | nuovo `Core/PromptBuilder.cs` |
 | 5 | **Loop dei turni** — fan-out cloud, fan-in Rizzo, applicazione | `GameSession` |
 | 6 | **Policy dell'intento** — `aggressività × occasione² × pressione^1.5` | nuovo `Core/IntentPolicy.cs` |
 | 7 | **Omicidio, tracce, prove** | nuovo `Core/Evidence.cs` |
@@ -327,13 +460,173 @@ componenti esistenti invece di ricrearli.
 | 9 | **Convergenza autonoma** + scorta a chi non arriva | `GameSession.SetPhase` |
 | 10 | **Class Trial** — dibattito, prove, voto con doppio controllo | nuova scena |
 
-Fuori da questa scaletta e in attesa del documento della mappa: **rifinitura di mappa e
-grafica**, per avvicinarsi alla planimetria reale di Danganronpa e per le scelte stilistiche.
+Fatti: **1** (grafo di adiacenze), **2** (memoria), **2c** (ora: una sola IA, provider a
+scelta) e **4b** (pianta adattiva da 6 a 32 studenti).
 
-Il dettaglio di 3, 4 e 6 è in [`01-azioni-e-sensori.md`](01-azioni-e-sensori.md), già
-validato contro il server Rizzo-Flow reale.
+Fuori da questa scaletta: il **redesign completo della UI**, previsto dall'autrice ora che
+la planimetria è chiusa.
+
+Il dettaglio di 6 è in [`01-azioni-e-sensori.md`](01-azioni-e-sensori.md), già validato
+contro il server Rizzo-Flow reale.
 
 ---
+
+## La selezione del cast
+
+Il cast si compone **a mano** e può pescare da **pacchetti diversi**: la lista a sinistra di
+`PackageSelect` sceglie quale pacchetto *sfogliare*, non quale *giocare*. Da
+`RosterBuilder.MinRosterSize` (6) a `MaxRosterSize` (32). "Riempi a caso" completa il cast
+fino al bersaglio, ed è il comportamento vecchio, tenuto perché provare una partita non deve
+costare venti clic.
+
+L'invariante di identità sta tutta in `RosterBuilder.CanAdd`, e **scelta a mano e
+riempimento casuale ci passano entrambi**: i due modi non possono divergere.
+
+```csharp
+var check = RosterBuilder.CanAdd(candidato, cast, pool);   // non modifica niente
+if (check.Accepted) RosterBuilder.Add(cast, check, note);
+```
+
+Separare la verifica dall'applicazione è ciò che permette di **mostrare** il conflitto
+invece di risolverlo in silenzio:
+
+| `SelectionStatus` | Nel segnalino |
+| --- | --- |
+| `Ok` | cliccabile, entra così com'è |
+| `Adjusted` | cliccabile, etichetta `smaschera` e nota: un travestimento cadrà |
+| `Blocked` | spento, etichetta `non ammesso`, motivo nel tooltip |
+
+Il `pool` è l'unione dei personaggi di **tutti** i pacchetti, e serve anche a trovare la
+versione scoperta di un travestito. Da qui un caso nuovo: lo stesso personaggio presente in
+due pacchetti diversi ha id diversi ma è **una persona sola**, e il secondo viene bloccato.
+
+## I due client di rete
+
+Stesso principio dell'architettura, applicato al codice: **il cloud interpreta, Rizzo
+quantifica, il madre decide.** Nessuno dei due client decide niente, e nessuno dei due
+costruisce i prompt — quelli dipendono dalla memoria, che è il punto 2.
+
+### `Core/Llm/` — i provider
+
+**Una sola IA muove tutto il cast** (decisione del 2026-12-06). Il provider è una scelta di
+configurazione, non un vincolo di progetto.
+
+| Provider | Formato | Chiave |
+| --- | --- | --- |
+| Anthropic | Messages | `ANTHROPIC_API_KEY` |
+| OpenAI | chat/completions | `OPENAI_API_KEY` |
+| Google Gemini | generateContent | `GEMINI_API_KEY` |
+| OpenRouter | chat/completions | `OPENROUTER_API_KEY` |
+| Groq | chat/completions | `GROQ_API_KEY` |
+| Ollama (locale) | chat/completions | nessuna |
+| Compatibile OpenAI | chat/completions | `LLM_API_KEY`, facoltativa |
+
+```csharp
+using var llm = LlmProviders.Create(LlmProviderId.Anthropic);
+if (!llm.Ready) GD.Print(llm.NotReadyReason);     // dice dove mettere la chiave, mai quale
+
+string modello = await LlmProviders.ResolveModelAsync(llm);
+var esito = await llm.AskAsync(new LlmRequest { Model = modello, System = ..., User = ... });
+if (esito.Ok) foreach (var t in ThoughtParser.ParseMany(esito.Text)) { … }
+```
+
+`LlmProvider` tiene ciò che è identico ovunque — ritentativi su 429 e 5xx con rispetto di
+`Retry-After`, backoff esponenziale con jitter, misura dei tempi, risoluzione della chiave da
+ambiente o da `user://`. Le sottoclassi implementano solo le due cose che cambiano davvero:
+come si costruisce la richiesta e come si legge la risposta.
+
+Tre differenze che costano un pomeriggio se le si scopre a runtime, e che i test fissano:
+
+- **Anthropic** tiene il system fuori dai messaggi e pretende `max_tokens`.
+- **Gemini** mette il modello nell'URL, chiama i messaggi `contents`/`parts`, e quando
+  blocca un prompt non risponde con un errore ma con zero candidati.
+- Diversi gateway rispondono **200 con l'errore nel corpo**: va riconosciuto, altrimenti
+  sembra una risposta vuota e si perde la ragione del guasto.
+
+> **Nessun nome di modello è scritto nel codice**, tranne quello Anthropic, dove la famiglia
+> è nota. Un catalogo scritto a mano invecchia in settimane e un id sbagliato dà un 404 che
+> sembra un guasto di rete: si chiede il catalogo con `ListModelsAsync`. È la stessa regola
+> già adottata per la scelta dei modelli.
+
+**La chiave API non viene mai registrata, né messa in un messaggio d'errore, né restituita da
+un metodo pubblico.** Esiste solo nell'intestazione della richiesta.
+
+`ThoughtParser` interpreta la risposta. `ParseMany` legge i pensieri di tutti i personaggi da
+un'unica risposta — forma a elenco, a dizionario o annidata, con o senza recinto di codice —
+perché è la forma che serve con una sola IA. `ParseOne` scende una scala di ripieghi e
+**l'ultimo gradino non fallisce mai**: il testo intero diventa il pensiero. Un pensiero
+grezzo vale piu' di un turno perso.
+
+### `Core/Memory.cs` — la memoria dei personaggi
+
+Due livelli, perché nessuno dei due basta da solo:
+
+| Livello | Cosa tiene | Perché |
+| --- | --- | --- |
+| **Fatti** (`MemoryFact`) | turno, luogo, persone, esatti | reggono gli alibi: «si sono visti in biblioteca» non smonta niente, «turno 12, biblioteca, Makoto e Kyoko» sì |
+| **Sinossi** | il passato remoto in prosa, a scorrimento | regge il movente, che deve restare vivo dopo venti turni |
+
+`Render(tokenBudget)` **non sfonda mai il tetto**. Serve perché Rizzo-Flow ha `--ctx` 8192 e
+non tronca nulla: oltre il limite risponde 422 e il turno si perde. `TokenBudget` stima
+prudente (3.2 caratteri per token) perché sbagliare per eccesso costa qualche fatto, sbagliare
+nell'altro verso costa l'intera richiesta.
+
+Precedenza nella resa: **prima la sinossi** (è venti turni compressi, perderla perde tutto, e
+le si concede al massimo metà del budget), poi i fatti dal piu' recente, a parità di turno
+quello che pesa di piu'. Ciò che non entra resta fuori, non viene troncato a metà.
+
+`FoldWithoutModel` comprime senza chiamare nessuno: gli spostamenti spariscono, gli incontri
+diventano un conteggio per persona (`Kyoko ×6`), il resto entra per peso finché c'è spazio e
+l'avanzo viene **dichiarato dimenticato**. Dimenticare è il comportamento giusto: un
+personaggio che ricorda ogni corridoio attraversato non è credibile e non entra nel contesto.
+**Le morti non vengono mai piegate via.**
+
+`MemoryBook` distribuisce i fatti: `Witnessed` solo ai presenti, `Private` a uno solo,
+`Announce` a tutti, `RecordEncounter` genera gli incontri di una stanza.
+
+> **È qui che vive il mistero.** Anche con una sola IA che muove l'intero cast, ogni
+> personaggio deve ragionare su ciò che *lui* sa. Se tutti sapessero tutto, l'assassino
+> sarebbe noto al turno dopo e non ci sarebbe nessun processo.
+
+
+### `Core/RizzoClient.cs`
+
+```csharp
+using var rizzo = new RizzoClient();                 // 127.0.0.1:8017
+
+var domande = new List<RizzoQuestion> {
+    new ScoreQuestion   { Id = "qualita_occasione", Instructions = "...", Levels = [...] },
+    new BooleanQuestion { Id = "porta_chiusa", Instructions = "...",
+                          TrueDescription = "...", FalseDescription = "..." },
+    new ChoiceQuestion  { Id = "azione", Instructions = "...", Options = [...],
+                          AllowAbstain = false }.Shuffled(rng),
+};
+
+var d = await rizzo.AskAsync(stato, domande);
+double occasione = d["qualita_occasione"]!.NormalizedOr(0.5);
+string? azione   = d["azione"]!.Sample(rng);          // si campiona, non si prende l'argmax
+```
+
+Quattro cose che il client impone da sé, perché violarle è un anti-pattern documentato:
+
+| | |
+| --- | --- |
+| **`mode: "shared"` sempre** | un solo prefill dello stato per tutte le domande della richiesta |
+| **Serializzazione interna** | un `SemaphoreSlim(1,1)`: anche un chiamante distratto non apre N richieste insieme |
+| **Guardie sul blocco** | blocco vuoto, oltre 64 domande, id duplicati → eccezione prima di partire |
+| **Astensioni `null`** | `NormalizedScore` è `double?`: un sensore astenuto non è uno zero |
+
+Quell'ultimo punto è il motivo per cui il progetto è in C#. `insufficient_evidence` su
+`ostilita_rin` significa «nello stato non c'è nulla su Rin», non «non la odia»: trattarlo
+come zero falserebbe la formula dell'intento. Il compilatore costringe a scegliere un
+ripiego esplicito con `NormalizedOr(x)`.
+
+`AllowAbstain` emette `policy` **solo quando è falso**: il default del server è già
+"astensione permessa" (verificato nel banco di prova) e un campo superfluo rischia un 422.
+
+Il 422 ha un messaggio dedicato, perché è l'errore che si incontrerà davvero: oltre gli
+8192 token **nulla viene troncato**, la richiesta viene rifiutata intera.
+
 
 ## Guidare il gioco da fuori (MCP)
 
@@ -370,7 +663,12 @@ contiene (`FloorSlab`, `RoomCell`, `RosterRow`), non nel tema: è una misura, no
 **Aggiungere un pacchetto** — crea `Assets/Characters/<id>/` con `metadata.json`,
 `character-code/` e `character-image/` (PNG 296×296). Nessun codice da toccare.
 
-**Cambiare la mappa** — `MapData.BuildFloors()`. `Cols`/`Rows` sono l'impronta nella
+**Cambiare la mappa** — `MapData.BuildFloors()`. Ogni stanza ha `X, Y, W, H` in celle:
+spostarne una vuol dire cambiare quelle, e `MapChecks.CheckGeometry` rifiuta la partita se
+due stanze si accavallano, se una esce dalla griglia, o se si può passare fra due stanze
+che non condividono un muro. Una
+stanza nuova va aggiunta al piano giusto, con `ParentId` se è annidata: `MapChecks` rifiuta
+le stanze orfane, i collegamenti a senso unico e i vicoli ciechi. `Cols`/`Rows` sono l'impronta nella
 griglia a 6 unità.
 
 **Collegare la simulazione** — `GameSession.StartSimulation` e `SetPhase` sono i due punti

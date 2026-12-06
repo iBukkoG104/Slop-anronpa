@@ -43,7 +43,14 @@ public partial class GameSession : Node
     /// <summary>Istanza dell'autoload. Disponibile dopo _Ready della prima scena.</summary>
     public static GameSession? Instance { get; private set; }
 
+    /// <summary>
+    /// Il pacchetto di provenienza, quando il cast viene da uno solo. <c>null</c> per un
+    /// cast misto: i personaggi possono arrivare da pacchetti diversi.
+    /// </summary>
     public CharacterPackage? Package { get; private set; }
+
+    /// <summary>Come si chiama questo cast nella schermata di supervisione.</summary>
+    public string RosterTitle { get; private set; } = "";
     public List<Participant> Participants { get; } = new();
     public List<Floor> Floors { get; private set; } = new();
 
@@ -66,46 +73,71 @@ public partial class GameSession : Node
     public override void _Ready() => Instance = this;
 
     /// <summary>
-    /// Prepara una partita dal pacchetto scelto: estrae il roster e distribuisce
-    /// i partecipanti nelle stanze sbloccate. La distribuzione è casuale e temporanea,
-    /// serve solo a popolare la mappa finché la simulazione non esiste.
+    /// Prepara una partita dal pacchetto scelto: estrae il roster e mette ciascuno nella
+    /// propria stanza del dormitorio.
     /// </summary>
     public void StartSimulation(CharacterPackage pkg, int rosterSize = RosterBuilder.DefaultRosterSize)
     {
+        var rng = new RandomNumberGenerator();
+        rng.Randomize();
+
+        var notes = new List<string>();
+        var roster = RosterBuilder.Build(pkg, rosterSize, rng, notes);
+        StartSimulation(roster, pkg.Name, pkg, notes);
+    }
+
+    /// <summary>
+    /// Prepara una partita da un cast <b>già scelto</b>, eventualmente pescato da pacchetti
+    /// diversi. È la via che usa la schermata di selezione; l'altra pesca a caso da un solo
+    /// pacchetto e finisce qui.
+    /// </summary>
+    /// <param name="roster">I partecipanti, già passati per l'invariante di identità.</param>
+    /// <param name="title">Nome del cast, per la schermata di supervisione.</param>
+    /// <param name="pkg">Il pacchetto, se il cast viene tutto da uno solo.</param>
+    /// <param name="notes">Note sulla composizione, es. travestimenti caduti.</param>
+    public void StartSimulation(
+        IReadOnlyList<CharacterDefinition> roster,
+        string title,
+        CharacterPackage? pkg = null,
+        IEnumerable<string>? notes = null)
+    {
         Package = pkg;
+        RosterTitle = title;
         Participants.Clear();
         SetupLog.Clear();
-        Floors = MapData.BuildFloors();
+        if (notes != null) SetupLog.AddRange(notes);
+        Floors = MapData.BuildFloors(roster);
         CurrentPhase = Phase.Exploration;
         Chapter = 1;
         Turn = 1;
 
-        var rng = new RandomNumberGenerator();
-        rng.Randomize();
-
-        var roster = RosterBuilder.Build(pkg, rosterSize, rng, SetupLog);
-
-        var spots = Floors
-            .Where(f => f.Unlocked && f.Tower != Tower.Basement)
-            .SelectMany(f => f.Rooms.Select(r => (f.Id, r.Id)))
-            .ToList();
+        // La partita comincia con ciascuno nella propria stanza del dormitorio: è il
+        // risveglio del primo giorno. Le stanze esistono perché BuildFloors ne ha creata
+        // una per partecipante, quindi la corrispondenza è garantita.
+        var dorm = FindFloor(MapData.StartFloor);
 
         foreach (var def in roster)
         {
             PackageLoader.EnsureMarker(def);
-            var (floorId, roomId) = spots.Count > 0
-                ? spots[(int)(rng.Randi() % (uint)spots.Count)]
-                : ("scuola1", "atrio");
+
+            string roomId = MapData.StudentRoomId(def);
+            if (dorm?.Find(roomId) == null)
+            {
+                // Non dovrebbe succedere: significherebbe che la mappa e il cast non
+                // combaciano. Meglio il corridoio che una stanza inesistente.
+                GD.PushWarning($"[GameSession] Nessuna stanza per {def.Id}: parte dal corridoio.");
+                roomId = "corrdorm1";
+            }
 
             Participants.Add(new Participant
             {
                 Character = def,
-                FloorId = floorId,
+                FloorId = MapData.StartFloor,
                 RoomId = roomId,
             });
         }
 
-        GD.Print($"[GameSession] Partita avviata: {pkg.Name}, {Participants.Count} partecipanti.");
+        GD.Print($"[GameSession] Partita avviata: {title}, {Participants.Count} partecipanti.");
         foreach (string note in SetupLog)
             GD.Print($"[GameSession] {note}");
     }
@@ -138,9 +170,9 @@ public partial class GameSession : Node
                 {
                     bool arriva = i++ % 7 != 6;
                     p.AtElevator = arriva;
-                    if (arriva) { p.FloorId = "scuola1"; p.RoomId = "atrio"; }
+                    if (arriva) { p.FloorId = MapData.ElevatorFloor; p.RoomId = MapData.ElevatorRoom; }
                 }
-                var bas = Floors.FirstOrDefault(f => f.Id == "basement");
+                var bas = Floors.FirstOrDefault(f => f.Id == MapData.TrialFloor);
                 if (bas != null) bas.Unlocked = true;
                 Turn = 21;
                 break;

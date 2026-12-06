@@ -260,7 +260,7 @@ text = "0 presenti"
 [node name="Note" type="Label" parent="Margin/Page/Body/PlanPanel/Scroll/Column"]
 layout_mode = 2
 theme_type_variation = &"LabelFaint"
-text = "Stanze provvisorie — la suddivisione definitiva non è ancora decisa"
+text = "Pianta della Hope's Peak Academy"
 
 [node name="Rows" type="VBoxContainer" parent="Margin/Page/Body/PlanPanel/Scroll/Column"]
 layout_mode = 2
