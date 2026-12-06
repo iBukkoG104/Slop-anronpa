@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+
+namespace Fanganronpa.Core.Llm;
+
+/// <summary>I provider supportati. L'id è anche la chiave di configurazione.</summary>
+public enum LlmProviderId
+{
+    /// <summary>API Anthropic, formato Messages.</summary>
+    Anthropic,
+    /// <summary>API OpenAI, formato chat/completions.</summary>
+    OpenAi,
+    /// <summary>Google Gemini, formato generateContent.</summary>
+    Gemini,
+    /// <summary>OpenRouter: un solo account per i modelli di tutti.</summary>
+    OpenRouter,
+    /// <summary>Groq: inferenza molto rapida, formato OpenAI.</summary>
+    Groq,
+    /// <summary>Ollama in locale, dall'endpoint compatibile OpenAI.</summary>
+    Ollama,
+    /// <summary>Qualsiasi altro server che parli il formato OpenAI: vLLM, LM Studio, llama.cpp…</summary>
+    OpenAiCompatible,
+}
+
+/// <summary>Una richiesta al modello. Il trasporto non sa cosa c'è dentro i prompt.</summary>
+public sealed class LlmRequest
+{
+    /// <summary>Il modello da usare. Obbligatorio: nessun provider ne indovina uno.</summary>
+    public required string Model { get; init; }
+
+    /// <summary>Istruzioni di sistema. Vuoto per ometterle.</summary>
+    public string System { get; init; } = "";
+
+    /// <summary>Il messaggio dell'utente.</summary>
+    public required string User { get; init; }
+
+    public double Temperature { get; init; } = 1.0;
+
+    /// <summary>Tetto dei token in uscita. Anthropic lo pretende, gli altri lo accettano.</summary>
+    public int MaxTokens { get; init; } = 1024;
+
+    /// <summary>
+    /// Chiede al modello di rispondere in JSON. Non tutti lo supportano allo stesso modo,
+    /// quindi è un suggerimento: il parsing deve reggere comunque una risposta in prosa.
+    /// </summary>
+    public bool Json { get; init; }
+
+    /// <summary>Un'etichetta per i log. Non viene inviata a nessuno.</summary>
+    public string Label { get; init; } = "";
+}
+
+/// <summary>L'esito di una richiesta. Un fallimento è un risultato, non un'eccezione.</summary>
+public sealed class LlmResult
+{
+    public string Text { get; init; } = "";
+
+    /// <summary>Descrizione del guasto, oppure <c>null</c>. <b>Non contiene mai la chiave API.</b></summary>
+    public string? Error { get; init; }
+
+    public bool Ok => Error == null;
+
+    public string Model { get; init; } = "";
+    public LlmProviderId Provider { get; init; }
+
+    public int PromptTokens { get; init; }
+    public int CompletionTokens { get; init; }
+
+    /// <summary>Quanto è durata, compresi i ritentativi.</summary>
+    public double Seconds { get; init; }
+
+    /// <summary>Quanti tentativi sono serviti. 1 = è andata al primo colpo.</summary>
+    public int Attempts { get; init; }
+
+    public static LlmResult Fail(string error, LlmProviderId provider, string model, double seconds = 0, int attempts = 0)
+        => new() { Error = error, Provider = provider, Model = model, Seconds = seconds, Attempts = attempts };
+}
+
+/// <summary>Un modello offerto da un provider, come lo riporta il provider stesso.</summary>
+public sealed record LlmModelInfo(
+    string Id,
+    string Name = "",
+    int ContextLength = 0,
+    double PromptPricePerMillion = 0,
+    double CompletionPricePerMillion = 0)
+{
+    /// <summary>Vero se il provider lo dichiara gratuito.</summary>
+    public bool Free => PromptPricePerMillion == 0 && CompletionPricePerMillion == 0;
+}
+
+/// <summary>
+/// Come raggiungere un provider: indirizzo, chiave, modello di partenza. Tenuta separata dal
+/// provider perché è la parte che l'utente configura.
+/// </summary>
+public sealed class LlmProviderConfig
+{
+    public required LlmProviderId Id { get; init; }
+
+    /// <summary>Radice dell'API, senza barra finale.</summary>
+    public required string BaseUrl { get; init; }
+
+    /// <summary>Variabile d'ambiente da cui leggere la chiave.</summary>
+    public string ApiKeyEnvVar { get; init; } = "";
+
+    /// <summary>File alternativo, dentro <c>user://</c>, per chi non vuole usare l'ambiente.</summary>
+    public string ApiKeyUserFile { get; init; } = "";
+
+    /// <summary>
+    /// Modello da cui partire. <b>È un punto di partenza, non una garanzia:</b> i cataloghi
+    /// cambiano di continuo. Prima di fidarsi conviene chiamare <c>ListModelsAsync</c>, dove
+    /// il provider la offre.
+    /// </summary>
+    public string DefaultModel { get; init; } = "";
+
+    /// <summary>Vero se il provider funziona anche senza chiave (Ollama, server locali).</summary>
+    public bool KeyOptional { get; init; }
+
+    /// <summary>Nome leggibile, per l'interfaccia.</summary>
+    public string DisplayName { get; init; } = "";
+}

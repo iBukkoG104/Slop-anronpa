@@ -42,7 +42,7 @@ theme_override_constants/separation = 14
 [node name="Heading" type="Label" parent="Margin/Page"]
 layout_mode = 2
 theme_type_variation = &"LabelBig"
-text = "Seleziona un pacchetto"
+text = "Seleziona gli studenti"
 
 [node name="FoundLabel" type="Label" parent="Margin/Page"]
 layout_mode = 2
@@ -103,6 +103,12 @@ layout_mode = 2
 theme_type_variation = &"LabelFaint"
 text = "composizione"
 
+[node name="PickHint" type="Label" parent="Margin/Page/Split/RightScroll/Detail"]
+layout_mode = 2
+theme_type_variation = &"LabelTiny"
+text = "Clicca un segnalino per aggiungerlo al cast."
+autowrap_mode = 3
+
 [node name="MarkerGrid" type="HFlowContainer" parent="Margin/Page/Split/RightScroll/Detail"]
 layout_mode = 2
 theme_override_constants/h_separation = 8
@@ -118,6 +124,82 @@ text = "Avvisi"
 layout_mode = 2
 theme_override_constants/separation = 2
 
+[node name="CastPanel" type="PanelContainer" parent="Margin/Page"]
+layout_mode = 2
+theme_type_variation = &"PanelBar"
+
+[node name="Cast" type="VBoxContainer" parent="Margin/Page/CastPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CastHead" type="HBoxContainer" parent="Margin/Page/CastPanel/Cast"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CountLabel" type="Label" parent="Margin/Page/CastPanel/Cast/CastHead"]
+layout_mode = 2
+theme_type_variation = &"LabelH3"
+text = "Cast: 0"
+
+[node name="Spacer" type="Control" parent="Margin/Page/CastPanel/Cast/CastHead"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="TargetCaption" type="Label" parent="Margin/Page/CastPanel/Cast/CastHead"]
+layout_mode = 2
+theme_type_variation = &"LabelFaint"
+text = "studenti"
+
+[node name="TargetDown" type="Button" parent="Margin/Page/CastPanel/Cast/CastHead"]
+custom_minimum_size = Vector2(36, 32)
+layout_mode = 2
+text = "−"
+
+[node name="TargetLabel" type="Label" parent="Margin/Page/CastPanel/Cast/CastHead"]
+custom_minimum_size = Vector2(32, 0)
+layout_mode = 2
+theme_type_variation = &"LabelStat"
+text = "15"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TargetUp" type="Button" parent="Margin/Page/CastPanel/Cast/CastHead"]
+custom_minimum_size = Vector2(36, 32)
+layout_mode = 2
+text = "+"
+
+[node name="FillButton" type="Button" parent="Margin/Page/CastPanel/Cast/CastHead"]
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+text = "Riempi a caso"
+
+[node name="ClearButton" type="Button" parent="Margin/Page/CastPanel/Cast/CastHead"]
+custom_minimum_size = Vector2(100, 32)
+layout_mode = 2
+text = "Svuota"
+
+[node name="CastScroll" type="ScrollContainer" parent="Margin/Page/CastPanel/Cast"]
+custom_minimum_size = Vector2(0, 86)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="CastGrid" type="HFlowContainer" parent="Margin/Page/CastPanel/Cast/CastScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="CastEmpty" type="Label" parent="Margin/Page/CastPanel/Cast"]
+layout_mode = 2
+theme_type_variation = &"LabelDim"
+text = "Nessuno scelto: clicca i segnalini di un pacchetto, o usa «Riempi a caso»."
+autowrap_mode = 3
+
+[node name="NotesList" type="VBoxContainer" parent="Margin/Page/CastPanel/Cast"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
 [node name="BottomBar" type="HBoxContainer" parent="Margin/Page"]
 layout_mode = 2
 theme_override_constants/separation = 10
@@ -127,10 +209,13 @@ custom_minimum_size = Vector2(130, 40)
 layout_mode = 2
 text = "Indietro"
 
-[node name="Spacer" type="Control" parent="Margin/Page/BottomBar"]
+[node name="StatusLabel" type="Label" parent="Margin/Page/BottomBar"]
 layout_mode = 2
 size_flags_horizontal = 3
-mouse_filter = 2
+size_flags_vertical = 4
+theme_type_variation = &"LabelFaint"
+text = ""
+autowrap_mode = 3
 
 [node name="StartButton" type="Button" parent="Margin/Page/BottomBar"]
 custom_minimum_size = Vector2(220, 40)

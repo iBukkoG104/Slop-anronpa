@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Fanganronpa.Core.Llm;
+
+/// <summary>
+/// Il formato <c>chat/completions</c> di OpenAI, che ormai parlano quasi tutti: OpenAI,
+/// OpenRouter, Groq, Ollama e qualunque server compatibile (vLLM, LM Studio, llama.cpp).
+/// Cambiano l'indirizzo e la chiave, non la forma dei messaggi.
+/// </summary>
+public class OpenAiCompatibleProvider : LlmProvider
+{
+    public OpenAiCompatibleProvider(LlmProviderConfig config, string? apiKey = null, HttpClient? http = null)
+        : base(config, apiKey, http) { }
+
+    protected override string Endpoint(LlmRequest req) => $"{Config.BaseUrl}/chat/completions";
+
+    protected override void Authenticate(HttpRequestMessage msg, string apiKey)
+    {
+        // I server locali accettano anche nessuna chiave: non si manda un header vuoto.
+        if (apiKey.Length > 0)
+            msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+    }
+
+    protected override JsonObject BuildBody(LlmRequest req) => BuildBodyFor(req);
+
+    /// <summary>Esposto perché i test possano verificare la forma della richiesta senza rete.</summary>
+    public static JsonObject BuildBodyFor(LlmRequest req)
+    {
+        var messages = new JsonArray();
+
+        if (req.System.Length > 0)
+            messages.Add(new JsonObject { ["role"] = "system", ["content"] = req.System });
+
+        messages.Add(new JsonObject { ["role"] = "user", ["content"] = req.User });
+
+        var body = new JsonObject
+        {
+            ["model"] = req.Model,
+            ["messages"] = messages,
+            ["temperature"] = req.Temperature,
+            ["max_tokens"] = req.MaxTokens,
+        };
+
+        if (req.Json)
+            body["response_format"] = new JsonObject { ["type"] = "json_object" };
+
+        return body;
+    }
+
+    protected override (string, int, int, string?) ParseBody(string json) => ParseBodyFor(json);
+
+    /// <summary>Esposto per i test: legge una risposta registrata senza toccare la rete.</summary>
+    public static (string Text, int PromptTokens, int CompletionTokens, string? InlineError)
+        ParseBodyFor(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        // Alcuni gateway rispondono 200 con l'errore nel corpo: va riconosciuto, altrimenti
+        // sembra una risposta vuota e si perde la ragione del guasto.
+        if (root.TryGetProperty("error", out var err))
+        {
+            string m = err.ValueKind == JsonValueKind.String
+                ? err.GetString() ?? "errore senza messaggio"
+                : FirstString(err, "message");
+            return ("", 0, 0, m.Length > 0 ? m : "errore senza messaggio");
+        }
+
+        int pin = 0, pout = 0;
+        if (root.TryGetProperty("usage", out var usage))
+        {
+            pin = ReadInt(usage, "prompt_tokens");
+            pout = ReadInt(usage, "completion_tokens");
+        }
+
+        if (!root.TryGetProperty("choices", out var choices)
+            || choices.ValueKind != JsonValueKind.Array
+            || choices.GetArrayLength() == 0)
+            return ("", pin, pout, null);
+
+        var first = choices[0];
+        if (!first.TryGetProperty("message", out var message))
+            return ("", pin, pout, null);
+
+        // Alcuni modelli di ragionamento mettono il testo in "content", altri lo lasciano
+        // vuoto e riempiono "reasoning": si accetta quello che c'è.
+        string text = FirstString(message, "content");
+        if (text.Length == 0) text = FirstString(message, "reasoning");
+
+        return (text.Trim(), pin, pout, null);
+    }
+
+    public override async Task<IReadOnlyList<LlmModelInfo>> ListModelsAsync(CancellationToken ct = default)
+    {
+        using var msg = new HttpRequestMessage(HttpMethod.Get, $"{Config.BaseUrl}/models");
+        Authenticate(msg, ResolveApiKey(Config) ?? "");
+
+        using var res = await Http.SendAsync(msg, ct).ConfigureAwait(false);
+        if (!res.IsSuccessStatusCode) return Array.Empty<LlmModelInfo>();
+
+        return ParseModels(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Legge l'elenco dei modelli. OpenRouter aggiunge contesto e prezzi; gli altri danno
+    /// solo gli id, e i campi in più restano a zero.
+    /// </summary>
+    public static IReadOnlyList<LlmModelInfo> ParseModels(string json)
+    {
+        var list = new List<LlmModelInfo>();
+
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+            return list;
+
+        foreach (var m in data.EnumerateArray())
+        {
+            string id = FirstString(m, "id");
+            if (id.Length == 0) continue;
+
+            double pin = 0, pout = 0;
+            if (m.TryGetProperty("pricing", out var pr))
+            {
+                // OpenRouter li dà come stringhe, in dollari per singolo token.
+                pin = ReadPrice(pr, "prompt") * 1_000_000;
+                pout = ReadPrice(pr, "completion") * 1_000_000;
+            }
+
+            list.Add(new LlmModelInfo(
+                id,
+                FirstString(m, "name"),
+                ReadInt(m, "context_length"),
+                pin, pout));
+        }
+
+        return list;
+    }
+
+    private static double ReadPrice(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v)) return 0;
+        if (v.ValueKind == JsonValueKind.Number) return v.GetDouble();
+        return v.ValueKind == JsonValueKind.String
+            && double.TryParse(v.GetString(), System.Globalization.NumberStyles.Float,
+                               System.Globalization.CultureInfo.InvariantCulture, out double d)
+            ? d : 0;
+    }
+}

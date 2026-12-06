@@ -1,9 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://dimnmk401jeeu"]
 
-[ext_resource type="Script" path="res://Scripts/UI/MainMenu.cs" id="1_menu"]
+[ext_resource type="Script" uid="uid://ccj5hegof0owg" path="res://Scripts/UI/MainMenu.cs" id="1_menu"]
 [ext_resource type="Theme" path="res://UI/Theme.tres" id="2_theme"]
 
-[node name="MainMenu" type="Control"]
+[node name="MainMenu" type="Control" unique_id=946070522]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -13,7 +13,7 @@ grow_vertical = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_menu")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="ColorRect" parent="." unique_id=798534016]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -23,7 +23,7 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.047059, 0.047059, 0.066667, 1)
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="Center" type="CenterContainer" parent="." unique_id=650981113]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -31,59 +31,52 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Column" type="VBoxContainer" parent="Center"]
+[node name="Column" type="VBoxContainer" parent="Center" unique_id=530302860]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Title" type="Label" parent="Center/Column"]
+[node name="Title" type="Label" parent="Center/Column" unique_id=1931532116]
 layout_mode = 2
 theme_type_variation = &"LabelTitle"
 text = "FANGANRONPA"
 horizontal_alignment = 1
 
-[node name="Subtitle" type="Label" parent="Center/Column"]
+[node name="Subtitle" type="Label" parent="Center/Column" unique_id=1100193543]
 layout_mode = 2
 theme_type_variation = &"LabelSubtitle"
 text = "Infinite Despair"
 horizontal_alignment = 1
 
-[node name="Tagline" type="Label" parent="Center/Column"]
-layout_mode = 2
-theme_type_variation = &"LabelDim"
-text = "Una simulazione giocata da modelli di intelligenza artificiale"
-horizontal_alignment = 1
-
-[node name="GapTop" type="Control" parent="Center/Column"]
+[node name="GapTop" type="Control" parent="Center/Column" unique_id=638287501]
 custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="PlayButton" type="Button" parent="Center/Column"]
+[node name="PlayButton" type="Button" parent="Center/Column" unique_id=1706188473]
 custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
 theme_type_variation = &"ButtonPrimary"
 text = "Gioca"
 
-[node name="OptionsButton" type="Button" parent="Center/Column"]
+[node name="OptionsButton" type="Button" parent="Center/Column" unique_id=1940229060]
 custom_minimum_size = Vector2(260, 40)
 layout_mode = 2
-tooltip_text = "Non ancora implementato"
-disabled = true
+tooltip_text = "Modelli AI e Rizzo-Flow"
 text = "Opzioni"
 
-[node name="CreditsButton" type="Button" parent="Center/Column"]
+[node name="CreditsButton" type="Button" parent="Center/Column" unique_id=411710090]
 custom_minimum_size = Vector2(260, 40)
 layout_mode = 2
 tooltip_text = "Non ancora implementato"
 disabled = true
 text = "Crediti"
 
-[node name="GapBottom" type="Control" parent="Center/Column"]
+[node name="GapBottom" type="Control" parent="Center/Column" unique_id=549509891]
 custom_minimum_size = Vector2(0, 18)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="QuitButton" type="Button" parent="Center/Column"]
+[node name="QuitButton" type="Button" parent="Center/Column" unique_id=2119715058]
 custom_minimum_size = Vector2(260, 38)
 layout_mode = 2
 text = "Esci"
