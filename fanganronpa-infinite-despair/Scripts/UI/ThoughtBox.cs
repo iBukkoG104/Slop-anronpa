@@ -63,11 +63,7 @@ public partial class ThoughtBox : PanelContainer
     {
         ClearPortrait();
 
-        // Image.LoadFromFile, non ResourceLoader: i PNG dei personaggi non passano
-        // dall'importatore di Godot — chi li aggiunge li copia e basta — e ResourceLoader
-        // su un file non importato restituisce null, cioe' un riquadro senza faccia.
-        var img = Image.LoadFromFile(portraitPath);
-        var tex = img != null ? ImageTexture.CreateFromImage(img) : null;
+        var tex = LoadPortrait(portraitPath);
         if (tex != null)
             _portraitSlot.AddChild(new TextureRect
             {
@@ -106,6 +102,24 @@ public partial class ThoughtBox : PanelContainer
     }
 
     /// <summary>
+    /// Carica un ritratto che non viene da un pacchetto.
+    ///
+    /// <para>Prima come risorsa: è l'unico modo che continua a funzionare in un gioco
+    /// esportato, dove <c>res://</c> è un archivio e non una cartella. Un PNG appena
+    /// copiato nel progetto però non è ancora importato — l'importatore gira all'avvio
+    /// dell'editor o del gioco — e allora si legge il file così com'è: meglio un avviso
+    /// che un riquadro senza faccia.</para>
+    /// </summary>
+    private static Texture2D? LoadPortrait(string path)
+    {
+        if (ResourceLoader.Exists(path))
+            return ResourceLoader.Load<Texture2D>(path);
+
+        var img = Image.LoadFromFile(path);
+        return img != null ? ImageTexture.CreateFromImage(img) : null;
+    }
+
+    /// <summary>
     /// Svuota il posto del ritratto. <c>RemoveChild</c> <b>e</b> <c>QueueFree</c>: il
     /// secondo da solo libera a fine frame, e fino ad allora il contenitore avrebbe il
     /// vecchio e il nuovo ritratto insieme.
@@ -136,7 +150,7 @@ public partial class ThoughtBox : PanelContainer
         return Color.FromHsv(h, Mathf.Max(s, 0.45f), Mathf.Max(v, 0.80f));
     }
 
-    private static string Hex(Color c) => "#" + c.ToHtml(false);
+    public static string Hex(Color c) => "#" + c.ToHtml(false);
 
     /// <summary>
     /// Colora i nomi del cast dentro il testo.

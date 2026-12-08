@@ -69,9 +69,14 @@ Dettaglio completo, vocabolario di azioni e trappole: **[`docs/01-azioni-e-senso
 
 **Scheletro funzionante e verificato. La simulazione non esiste ancora.**
 
-Gira end-to-end: `MainMenu` → `PackageSelect` → `Supervision`. I tre pulsanti di fase in
-alto sono **comandi manuali di prova**: i personaggi non prendono decisioni, non si
-muovono da soli, nessuno muore davvero.
+Gira end-to-end: `MainMenu` → `PackageSelect` → `Supervision`. I personaggi pensano, si
+muovono e si parlano da soli; **nessuno muore ancora**, e il processo di classe non esiste.
+Le tre fasi in alto non sono più pulsanti: le decide la partita, restano a video solo per
+dire a che punto del ciclo siamo.
+
+La partita si apre col discorso di Monokuma, che è anche il movente: entra nella memoria di
+tutti e non si dimenticherà mai. Da codice, `GameSession.Announce(testo)` manda un messaggio
+a tutti i vivi nello stesso modo.
 
 | Area | Stato |
 | --- | --- |

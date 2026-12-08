@@ -23,7 +23,21 @@ public enum Phase
 /// finestra dei pensieri, ed è l'unico punto in cui si vede la simulazione ragionare
 /// invece che muoversi.
 /// </summary>
-public sealed record SpokenThought(CharacterDefinition Who, string Text, int Turn, int Chapter);
+/// <summary>
+/// Una riga della cronaca: un pensiero di qualcuno, oppure un annuncio del preside.
+///
+/// <para><paramref name="Who"/> e' <c>null</c> quando a parlare e' Monokuma, che non e' un
+/// partecipante: non ha una stanza, non pensa, non decide. Non e' un caso da gestire di
+/// malavoglia — e' la differenza fra chi gioca e chi comanda.</para>
+/// </summary>
+public sealed record SpokenThought(CharacterDefinition? Who, string Text, int Turn, int Chapter)
+{
+    /// <summary>Vero quando e' il preside a parlare.</summary>
+    public bool IsAnnouncement => Who == null;
+
+    /// <summary>Il nome da scrivere davanti alla riga.</summary>
+    public string Speaker => Who?.DisplayName ?? Monokuma.DisplayName;
+}
 
 /// <summary>Dove si trova un partecipante e in che stato è.</summary>
 public sealed class Participant
@@ -108,6 +122,39 @@ public partial class GameSession : Node
     /// <summary>L'ultimo pensiero prodotto, o <c>null</c> se non ne è ancora stato prodotto.</summary>
     public SpokenThought? LastThought => ThoughtLog.Count > 0 ? ThoughtLog[^1] : null;
 
+    /// <summary>
+    /// Manda un messaggio a <b>tutti</b> i partecipanti vivi, come annuncio di Monokuma:
+    /// finisce a video nella cronaca e nella memoria di ciascuno, nello stesso turno.
+    ///
+    /// <para>E' l'unico modo che ha la partita di dire qualcosa a tutti insieme — le
+    /// regole d'apertura, un movente, un cadavere trovato. I morti non ricevono niente:
+    /// sembra ovvio, ma un morto che ricorda un annuncio successivo alla propria morte
+    /// e' un alibi falso che nessuno si accorge di aver creato.</para>
+    /// </summary>
+    /// <param name="text">Il messaggio, parola per parola come lo sente chi ascolta.</param>
+    public void Announce(string text) => Announce(text, new MemoryFact
+    {
+        Turn = Turn,
+        Chapter = Chapter,
+        Kind = FactKind.Annuncio,
+        Text = $"Monokuma ha annunciato a tutti: «{text}»",
+        Weight = 1f,
+        Public = true,
+    });
+
+    /// <summary>
+    /// Come sopra, ma il ricordo e' scritto a parte. Serve quando il discorso e' lungo e
+    /// quello che conta ricordarne e' il succo: nella memoria va il succo, a video il
+    /// discorso intero.
+    /// </summary>
+    public void Announce(string text, MemoryFact remembered)
+    {
+        ThoughtLog.Add(new SpokenThought(null, text, Turn, Chapter));
+
+        foreach (var p in Participants.Where(p => p.Alive))
+            Memory.For(p.Character.Id).Remember(remembered);
+    }
+
     public int AliveCount => Participants.Count(p => p.Alive);
     public int AtElevatorCount => Participants.Count(p => p.Alive && p.AtElevator);
 
@@ -171,10 +218,6 @@ public partial class GameSession : Node
         {
             PackageLoader.EnsureMarker(def);
 
-            // Il primo messaggio che riceve chiunque: le regole. Entra nella memoria prima
-            // del turno 1, cosi' il primo pensiero di ciascuno le ha gia' sotto gli occhi.
-            Memory.For(def.Id).Remember(Monokuma.OpeningFact());
-
             string roomId = MapData.StudentRoomId(def);
             if (dorm?.Find(roomId) == null)
             {
@@ -191,6 +234,11 @@ public partial class GameSession : Node
                 RoomId = roomId,
             });
         }
+
+        // Il primo messaggio che riceve chiunque sono le regole, e sono anche il movente:
+        // finche' nessuno sa che da qui si esce uccidendo, non c'e' partita. Entra nella
+        // memoria prima del turno 1, cosi' il primo pensiero le ha gia' sotto gli occhi.
+        Announce(Monokuma.Opening, Monokuma.OpeningFact(Turn, Chapter));
 
         GD.Print($"[GameSession] Partita avviata: {title}, {Participants.Count} partecipanti.");
         foreach (string note in SetupLog)

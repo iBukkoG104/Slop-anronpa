@@ -48,9 +48,42 @@ public static class LoopChecks
         CheckRizzoBudget(pkg);
         CheckOptionIds(pkg);
         CheckAfterThoughts(pkg);
+        CheckAnnuncio(pkg);
 
         GD.Print(_failures == 0 ? "   loop: tutto ok" : $"   loop: {_failures} problemi");
         return _failures;
+    }
+
+    /// <summary>
+    /// Un annuncio arriva a tutti i vivi e <b>solo</b> a loro, e la partita si apre da
+    /// sola con le regole. Il morto è il caso che conta: se ricordasse un annuncio
+    /// successivo alla propria morte, al processo avrebbe un alibi che nessuno gli ha
+    /// dato, e l'errore non si vedrebbe da nessuna parte.
+    /// </summary>
+    private static void CheckAnnuncio(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+
+        var apertura = s.LastThought;
+        Check(apertura != null && apertura.IsAnnouncement,
+            "la partita si apre con un annuncio");
+        Check(apertura?.Speaker == "Monokuma", "e a parlare è Monokuma");
+        Check(s.Participants.All(p =>
+                s.Memory.For(p.Character.Id).Facts.Any(f => f.Kind == FactKind.Regola)),
+            "le regole sono nella memoria di tutti");
+
+        var morto = s.Participants[0];
+        var vivo = s.Participants[1];
+        morto.Alive = false;
+
+        s.Announce("Puhuhuhu! Qualcuno ha trovato qualcosa.");
+
+        Check(s.Memory.For(vivo.Character.Id).Facts.Any(f => f.Kind == FactKind.Annuncio),
+            "chi è vivo sente l'annuncio");
+        Check(!s.Memory.For(morto.Character.Id).Facts.Any(f => f.Kind == FactKind.Annuncio),
+            "chi è morto no");
+        Check(s.ThoughtLog[^1].IsAnnouncement && s.ThoughtLog[^1].Who == null,
+            "e l'annuncio finisce nella cronaca senza un partecipante che lo dica");
     }
 
     // ---------------------------------------------------------------- finzioni
@@ -139,7 +172,10 @@ public static class LoopChecks
             Check(piano?.Find(p.RoomId) != null, $"{p.Character.ShortName} è in una stanza che esiste");
         }
 
-        Check(s.ThoughtLog.Count == s.Participants.Count, "ogni pensiero finisce nel registro");
+        // Nel registro c'è anche l'annuncio d'apertura, che non è il pensiero di nessuno:
+        // si contano i pensieri veri, uno a partecipante.
+        Check(s.ThoughtLog.Count(v => !v.IsAnnouncement) == s.Participants.Count,
+            "ogni pensiero finisce nel registro");
         Check(s.Participants.All(p => p.LastThought.Length > 0), "e ciascuno si ricorda il proprio");
 
         var mem = s.Memory.For(s.Participants[0].Character.Id);

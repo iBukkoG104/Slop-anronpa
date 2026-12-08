@@ -28,7 +28,11 @@ public enum FactKind
     Patto,
     /// <summary>Hanno litigato.</summary>
     Attrito,
-    /// <summary>Un annuncio di Monokuma, o un fatto che sanno tutti.</summary>
+    /// <summary>
+    /// Un annuncio di Monokuma, o un fatto che sanno tutti: sentito da tutti i vivi nello
+    /// stesso momento. Non si dimentica — gli annunci sono pochi e sono quelli che fanno
+    /// muovere la storia, e un movente scordato è un movente che non morde.
+    /// </summary>
     Annuncio,
     /// <summary>Si è spostato. Di solito peso basso: serve alla ricostruzione, non al movente.</summary>
     Spostamento,
@@ -200,7 +204,7 @@ public sealed class CharacterMemory
     /// finestra critica.
     /// </summary>
     public bool IsPinned(MemoryFact fact) =>
-        fact.Kind is FactKind.Morte or FactKind.Regola
+        fact.Kind is FactKind.Morte or FactKind.Regola or FactKind.Annuncio
         || _windows.Any(w => fact.Turn >= w.FromTurn && fact.Turn <= w.ToTurn);
 
     /// <summary>Aggiunge un fatto. I duplicati esatti nello stesso turno vengono ignorati.</summary>

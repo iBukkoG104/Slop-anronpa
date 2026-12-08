@@ -211,7 +211,6 @@ text = "Seleziona un piano per vederne la pianta"
 
 [node name="Towers" type="HBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column"]
 layout_mode = 2
-size_flags_vertical = 3
 theme_override_constants/separation = 8
 
 [node name="SchoolTower" type="VBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column/Towers"]

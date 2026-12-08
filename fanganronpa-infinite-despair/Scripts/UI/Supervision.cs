@@ -31,7 +31,7 @@ public partial class Supervision : Control
 	private ProgressBar _statusBar = null!;
 
 	/// <summary>Il rosso con cui parla il preside. Non e' di nessun personaggio: e' suo.</summary>
-	private static readonly Color MonokumaColor = new("#ff4d6d");
+	public static readonly Color MonokumaColor = new("#ff4d6d");
 
 	/// <summary>L'ultimo avanzamento ricevuto, e quello già mostrato: vedi <see cref="OnTurnProgress"/>.</summary>
 	private volatile TurnProgress? _progress;
@@ -40,6 +40,7 @@ public partial class Supervision : Control
 	private VBoxContainer _schoolTower = null!, _dormTower = null!, _planRows = null!, _rosterRows = null!;
 	private Label _planName = null!, _planCount = null!, _packageName = null!;
 	private ThoughtBox _thoughts = null!;
+	private ThoughtHistory _history = null!;
 	private Button _btnExploration = null!, _btnInvestigation = null!, _btnConvergence = null!;
 	private Button _btnTurn = null!;
 
@@ -102,6 +103,11 @@ public partial class Supervision : Control
 
 		// La finestra dei pensieri sta sotto la pianta, fuori dallo Scroll: deve restare
 		// ferma mentre si scorre il piano, altrimenti sparisce proprio quando serve.
+		// La cronaca va in fondo alla colonna di sinistra, sotto i piani: si aggiunge da
+		// qui invece che nella scena perche' e' l'ultimo figlio, e AddChild mette in fondo.
+		_history = ThoughtHistory.Create();
+		GetNode<VBoxContainer>($"{body}/BuildingPanel/Column").AddChild(_history);
+
 		_thoughts = ThoughtBox.Create();
 		GetNode<VBoxContainer>($"{body}/PlanPanel/Stack").AddChild(_thoughts);
 		_packageName = GetNode<Label>($"{body}/RosterPanel/Scroll/Column/PackageName");
@@ -175,8 +181,16 @@ public partial class Supervision : Control
 
 		_statusDetail.Text = p.Total > 0 ? $"{p.Step} {p.Done}/{p.Total}" : p.Step;
 
+		var cast = _s.Participants.Select(x => x.Character).ToList();
+
 		if (p.Who != null && p.Thought.Length > 0)
-			_thoughts.ShowThought(p.Who, p.Thought, _s.Participants.Select(x => x.Character).ToList());
+			_thoughts.ShowThought(p.Who, p.Thought, cast);
+
+		// I pensieri entrano nel registro tutti insieme a fine fase, non appena arrivano:
+		// l'ordine deve essere stabile, non quello in cui hanno risposto. Si aggiorna
+		// anche qui perche' le decisioni durano minuti, e aspettare la fine del turno
+		// vorrebbe dire guardare un elenco vuoto per tutto quel tempo.
+		_history.Show(_s.ThoughtLog, cast);
 	}
 
 	/// <summary>
@@ -228,20 +242,24 @@ public partial class Supervision : Control
 	/// </summary>
 	private void RefreshThought()
 	{
+		var cast = _s.Participants.Select(p => p.Character).ToList();
+		_history.Show(_s.ThoughtLog, cast);
+
 		var ultimo = _s.LastThought;
 
 		if (ultimo == null)
 		{
-			// Prima che qualcuno pensi, a parlare e' il preside: e' il primo messaggio che
-			// ricevono tutti, ed e' gia' nella memoria di ciascuno (GameSession).
-			_thoughts.ShowAnnouncement(
-				Monokuma.DisplayName, Monokuma.Opening, Monokuma.PortraitPath,
-				MonokumaColor, _s.Participants.Select(x => x.Character).ToList());
+			_thoughts.ShowPlaceholder("Non c'e' ancora niente da mostrare.");
 			return;
 		}
 
-		_thoughts.ShowThought(
-			ultimo.Who, ultimo.Text, _s.Participants.Select(p => p.Character).ToList());
+		// Chi parla puo' non essere un partecipante: il preside annuncia, e il suo
+		// ritratto non viene dal pacchetto dei personaggi.
+		if (ultimo.Who == null)
+			_thoughts.ShowAnnouncement(
+				ultimo.Speaker, ultimo.Text, Monokuma.PortraitPath, MonokumaColor, cast);
+		else
+			_thoughts.ShowThought(ultimo.Who, ultimo.Text, cast);
 	}
 
 	// ------------------------------------------------------------------ barra

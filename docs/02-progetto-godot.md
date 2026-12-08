@@ -641,6 +641,41 @@ nel punto sbagliato aprirebbe un tag BBCode e farebbe sparire mezza riga. Verifi
 portato a una luminosità leggibile **senza cambiare tinta** — la tinta è ciò che identifica
 il personaggio.
 
+### La cronaca, nella colonna di sinistra
+
+`ThoughtHistory` sta sotto l'elenco dei piani e tiene **tutto** quello che è stato pensato e
+annunciato, dal più recente. Serve perché la finestra in basso mostra un pensiero per volta, e
+un turno da sedici personaggi ne produce sedici: senza l'elenco quindici scorrono via.
+
+È un solo `RichTextLabel` e non un nodo per voce: a venti turni le voci sono trecento, e
+trecento nodi ricostruiti a ogni `Refresh()` si sentono. Si riscrive solo quando il numero di
+voci cambia. Il pannello si aggiunge da `Supervision._Ready()` e non dalla scena, perché va in
+fondo alla colonna e `AddChild` mette in fondo.
+
+### Monokuma, e gli annunci a tutti
+
+Il preside non è un partecipante: non ha una stanza, non pensa, non decide. Sta in
+`Core/Monokuma.cs` — discorso d'apertura, ritratto, e il fatto come se lo ricorda chi lo
+ascolta — e nella cronaca compare come voce con `Who == null`.
+
+`GameSession.Announce(testo)` manda un messaggio a **tutti i vivi insieme**: finisce a video
+nella cronaca e nella memoria di ciascuno, nello stesso turno. È l'unico modo che ha la
+partita di parlare a tutti — le regole d'apertura, un movente, un cadavere trovato. Due cose
+non ovvie:
+
+- **I morti non ricevono niente.** Un morto che ricorda un annuncio successivo alla propria
+  morte si ritrova al processo un alibi che nessuno gli ha dato, e l'errore non si vede da
+  nessuna parte. Controllato in `LoopChecks.CheckAnnuncio`.
+- **Gli annunci non si dimenticano** (`FactKind.Annuncio` e `FactKind.Regola` sono protetti da
+  `IsPinned`, come le morti). Sono pochi e sono quelli che fanno muovere la storia: un movente
+  scordato è un movente che non morde. Le regole d'apertura in particolare **sono** il movente:
+  finché nessuno sa che da lì si esce uccidendo, la simulazione gira a vuoto per sempre senza
+  che si veda nessun errore.
+
+Il ritratto si carica con `ResourceLoader` se il PNG è già importato, altrimenti leggendo il
+file: un'immagine appena copiata nel progetto non è ancora una risorsa, e `ResourceLoader` da
+sola darebbe un riquadro senza faccia. Vale solo per i ritratti fuori dai pacchetti.
+
 ### `Core/PromptBuilder.cs` — il prompt verso il modello cloud
 
 **Un personaggio per richiesta.** Il builder non interroga né la mappa né la sessione: riceve
