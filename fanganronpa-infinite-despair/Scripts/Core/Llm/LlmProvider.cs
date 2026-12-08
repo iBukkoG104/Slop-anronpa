@@ -80,30 +80,88 @@ public abstract class LlmProvider : IDisposable
     /// <summary>Perché non è pronto, in una riga buona da mostrare. Senza mai la chiave.</summary>
     public string NotReadyReason => Ready
         ? ""
-        : $"Nessuna chiave per {Config.DisplayName}. Impostare la variabile d'ambiente "
-        + $"{Config.ApiKeyEnvVar}, oppure scrivere la chiave in {Config.ApiKeyUserFile}.";
+        : $"Nessuna chiave per {Config.DisplayName}. Incollala qui sopra, oppure imposta la "
+        + $"variabile d'ambiente {Config.ApiKeyEnvVar}.";
+
+    /// <summary>Da dove viene la chiave che si sta usando.</summary>
+    public enum KeySource
+    {
+        /// <summary>Non ce n'è una.</summary>
+        None,
+        /// <summary>Scritta dalla schermata delle opzioni, in <c>user://</c>.</summary>
+        Saved,
+        /// <summary>Una variabile d'ambiente.</summary>
+        Environment,
+    }
 
     /// <summary>
-    /// Cerca la chiave prima nell'ambiente, poi nel file dentro <c>user://</c>. Restituisce
-    /// <c>null</c> invece di sollevare: la mancanza di una chiave è una condizione prevista,
-    /// non un guasto.
+    /// Cerca la chiave prima nel file dentro <c>user://</c>, poi nell'ambiente.
+    ///
+    /// <para><b>Il file viene prima, e non è indifferente:</b> il file esiste solo se
+    /// qualcuno l'ha scritto da questa schermata, adesso, mentre la variabile d'ambiente è
+    /// aria che il processo si porta dietro da chissà dove. Se vincesse l'ambiente, una
+    /// chiave appena incollata verrebbe ignorata in silenzio — che è esattamente il guasto
+    /// che fa perdere mezza giornata.</para>
+    ///
+    /// <para>Restituisce <c>null</c> invece di sollevare: la mancanza di una chiave è una
+    /// condizione prevista, non un guasto.</para>
     /// </summary>
     public static string? ResolveApiKey(LlmProviderConfig config)
     {
+        string salvata = ReadKeyFile(config);
+        if (salvata.Length > 0) return salvata;
+
         if (config.ApiKeyEnvVar.Length > 0)
         {
             string fromEnv = OS.GetEnvironment(config.ApiKeyEnvVar);
             if (fromEnv.Length > 0) return fromEnv.Trim();
         }
 
-        if (config.ApiKeyUserFile.Length > 0 && FileAccess.FileExists(config.ApiKeyUserFile))
+        return null;
+    }
+
+    /// <summary>Da dove arriva la chiave di questo provider, per dirlo a chi guarda.</summary>
+    public static KeySource SourceOf(LlmProviderConfig config)
+    {
+        if (ReadKeyFile(config).Length > 0) return KeySource.Saved;
+
+        if (config.ApiKeyEnvVar.Length > 0 && OS.GetEnvironment(config.ApiKeyEnvVar).Length > 0)
+            return KeySource.Environment;
+
+        return KeySource.None;
+    }
+
+    /// <summary>
+    /// Salva la chiave in <c>user://</c>, o la cancella se è vuota.
+    ///
+    /// <para>Nel file suo, <b>mai</b> in <c>settings.cfg</c>: quello viene letto e riscritto
+    /// a ogni cambio di modello, e un segreto mescolato lì finisce copiato in giro senza che
+    /// nessuno se ne accorga. Qui sta in un file che non viene mai riletto per altro.</para>
+    /// </summary>
+    public static void SaveApiKey(LlmProviderConfig config, string key)
+    {
+        if (config.ApiKeyUserFile.Length == 0) return;
+
+        key = key.Trim();
+
+        if (key.Length == 0)
         {
-            using var f = FileAccess.Open(config.ApiKeyUserFile, FileAccess.ModeFlags.Read);
-            string fromFile = f?.GetAsText().Trim() ?? "";
-            if (fromFile.Length > 0) return fromFile;
+            if (FileAccess.FileExists(config.ApiKeyUserFile))
+                DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(config.ApiKeyUserFile));
+            return;
         }
 
-        return null;
+        using var f = FileAccess.Open(config.ApiKeyUserFile, FileAccess.ModeFlags.Write);
+        f?.StoreString(key);
+    }
+
+    private static string ReadKeyFile(LlmProviderConfig config)
+    {
+        if (config.ApiKeyUserFile.Length == 0 || !FileAccess.FileExists(config.ApiKeyUserFile))
+            return "";
+
+        using var f = FileAccess.Open(config.ApiKeyUserFile, FileAccess.ModeFlags.Read);
+        return f?.GetAsText().Trim() ?? "";
     }
 
     // ---------------------------------------------------------------- da implementare

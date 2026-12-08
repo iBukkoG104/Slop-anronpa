@@ -215,8 +215,9 @@ cloud (2b) sono fatti; restano il loop dei turni (5) e la policy dell'intento (6
 
 `Scenes/Options.tscn`: provider LLM e Rizzo-Flow, con prova di connessione per entrambi.
 Le impostazioni stanno in `user://settings.cfg` tramite `Core/AppSettings.cs`. **Le chiavi
-API non ci finiscono mai**: restano nelle variabili d'ambiente o nei file `user://*.key`, e
-la schermata dice solo se ci sono e dove vanno messe.
+API non ci finiscono mai**: stanno nei file `user://*.key`, dove le scrive la casella della
+schermata, o nelle variabili d'ambiente. La casella non rimostra mai la chiave salvata, e
+una chiave salvata ha la precedenza sull'ambiente.
 
 ### La mappa — fatta il 2026-12-06
 

@@ -42,6 +42,7 @@ public static class ClientChecks
         CheckProviderResponseParsing();
         CheckModelListParsing();
         CheckProviderCatalog();
+        CheckApiKeySource();
         CheckThoughtParsing();
 
         GD.Print(_failures == 0 ? "   client: tutto ok" : $"   client: {_failures} problemi");
@@ -501,6 +502,51 @@ public static class ClientChecks
         using var custom = LlmProviders.Create(LlmProviderId.OpenAiCompatible, baseUrl: "http://pc:9000/v1/");
         Check(custom.Config.BaseUrl == "http://pc:9000/v1",
             "l'indirizzo passato a mano viene ripulito dalla barra finale");
+    }
+
+    /// <summary>
+    /// Da dove arriva la chiave, e chi vince.
+    ///
+    /// <para>Il caso che conta è la chiave salvata mentre esiste anche una variabile
+    /// d'ambiente: se vincesse l'ambiente, una chiave appena incollata verrebbe ignorata
+    /// in silenzio, e chi la incolla passerebbe mezza giornata a chiedersi perché il
+    /// provider risponde 401 con la chiave giusta sotto gli occhi.</para>
+    /// </summary>
+    private static void CheckApiKeySource()
+    {
+        var finto = new LlmProviderConfig
+        {
+            Id = LlmProviderId.OpenAiCompatible,
+            BaseUrl = "http://127.0.0.1:9/v1",
+            DisplayName = "prova",
+            ApiKeyEnvVar = "FANGANRONPA_PROVA_KEY",
+            ApiKeyUserFile = "user://prova-chiave.key",
+        };
+
+        // Si parte puliti: un file rimasto da una corsa precedente falserebbe tutto.
+        LlmProvider.SaveApiKey(finto, "");
+        OS.SetEnvironment(finto.ApiKeyEnvVar, "");
+
+        Check(LlmProvider.ResolveApiKey(finto) == null, "senza niente non c'è nessuna chiave");
+        Check(LlmProvider.SourceOf(finto) == LlmProvider.KeySource.None, "e la sorgente è «nessuna»");
+
+        OS.SetEnvironment(finto.ApiKeyEnvVar, "dall-ambiente");
+        Check(LlmProvider.ResolveApiKey(finto) == "dall-ambiente", "l'ambiente basta, se è l'unico");
+        Check(LlmProvider.SourceOf(finto) == LlmProvider.KeySource.Environment,
+            "e si sa che viene da lì");
+
+        LlmProvider.SaveApiKey(finto, "  salvata-a-mano  ");
+        Check(LlmProvider.ResolveApiKey(finto) == "salvata-a-mano",
+            "la chiave salvata vince sull'ambiente, e perde gli spazi dell'incollata");
+        Check(LlmProvider.SourceOf(finto) == LlmProvider.KeySource.Saved,
+            "e si sa che è quella salvata");
+
+        LlmProvider.SaveApiKey(finto, "   ");
+        Check(LlmProvider.ResolveApiKey(finto) == "dall-ambiente",
+            "salvare il vuoto toglie la chiave, e si torna all'ambiente");
+        Check(!FileAccess.FileExists(finto.ApiKeyUserFile), "il file sparisce davvero");
+
+        OS.SetEnvironment(finto.ApiKeyEnvVar, "");
     }
 
     /// <summary>

@@ -16,6 +16,8 @@ public enum LlmProviderId
     OpenRouter,
     /// <summary>Groq: inferenza molto rapida, formato OpenAI.</summary>
     Groq,
+    /// <summary>DeepSeek, formato OpenAI.</summary>
+    DeepSeek,
     /// <summary>Ollama in locale, dall'endpoint compatibile OpenAI.</summary>
     Ollama,
     /// <summary>Qualsiasi altro server che parli il formato OpenAI: vLLM, LM Studio, llama.cpp…</summary>

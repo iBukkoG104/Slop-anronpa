@@ -437,7 +437,7 @@ l'ala notte era attaccata al corridoio principale nel grafo ma stava altrove sul
 Copre le due cose da cui dipende la simulazione: il **provider LLM** che muove i personaggi
 e il server **Rizzo-Flow** che quantifica.
 
-A sinistra l'elenco dei sette provider, ciascuno con tre stati tenuti distinti — *chiave
+A sinistra l'elenco degli otto provider, ciascuno con tre stati tenuti distinti — *chiave
 trovata*, *senza chiave* (server locale, non gliene serve una), *nessuna chiave* — perché
 confonderli manda fuori strada chi sta cercando di capire perché un provider non risponde.
 A destra il modello, l'indirizzo, e due pulsanti che toccano la rete: **Elenca modelli**
@@ -445,9 +445,24 @@ A destra il modello, l'indirizzo, e due pulsanti che toccano la rete: **Elenca m
 indirizzo, chiave e nome del modello in un colpo solo). Sotto, l'endpoint di Rizzo-Flow con
 la sua prova, che riporta anche i token di input usati sul budget di contesto.
 
-> **Le chiavi API non si inseriscono qui e non vengono mai mostrate.** La schermata dice
-> soltanto se una chiave è stata trovata e, quando manca, *dove* va messa. Un campo di testo
-> per la chiave la scriverebbe in `settings.cfg`, e da lì verrebbe copiata ovunque.
+> **La chiave API si incolla qui, ma non finisce in `settings.cfg`.** Va nel file
+> `user://<provider>.key`, che è lo stesso posto da cui il gioco la leggeva già: nessun
+> percorso di salvataggio nuovo, nessun formato nuovo. `settings.cfg` viene riletto e
+> riscritto a ogni cambio di modello, e un segreto mescolato lì verrebbe copiato in giro
+> senza che nessuno se ne accorga; il file della chiave non viene mai riletto per altro.
+>
+> La casella **non rimostra mai la chiave salvata**: resta vuota, e una riga sotto dice che
+> c'è e da dove viene. Riempirla di pallini farebbe credere di poterla rileggere, e la
+> metterebbe in ogni screenshot. Premere «Salva» con la casella vuota la toglie.
+>
+> **Una chiave salvata vince sulla variabile d'ambiente.** Il file esiste solo se qualcuno
+> l'ha scritto da questa schermata, adesso; la variabile è aria che il processo si porta
+> dietro da chissà dove — e se vincesse lei, una chiave appena incollata verrebbe ignorata
+> in silenzio. Verificato in `ClientChecks.CheckApiKeySource`.
+>
+> Il motivo per cui la casella esiste: la variabile d'ambiente **non arriva** a un gioco
+> lanciato da un'icona o da un server MCP, perché quella non eredita l'ambiente della shell
+> interattiva. Il codice funzionava, non aveva niente da leggere.
 
 `Core/AppSettings.cs` salva in `user://settings.cfg`: provider attivo, modello e indirizzo
 per ciascun provider, temperatura, tetto dei token, endpoint di Rizzo. **Nient'altro** —
@@ -520,6 +535,9 @@ dipende dalla memoria e non dal trasporto.
 **Una sola IA muove tutto il cast** (decisione del 2026-12-06). Il provider è una scelta di
 configurazione, non un vincolo di progetto.
 
+La colonna «chiave» è la variabile d'ambiente; in alternativa la si incolla dalle Opzioni,
+che la scrive in `user://<provider>.key` e ha la precedenza sull'ambiente.
+
 | Provider | Formato | Chiave |
 | --- | --- | --- |
 | Anthropic | Messages | `ANTHROPIC_API_KEY` |
@@ -527,6 +545,7 @@ configurazione, non un vincolo di progetto.
 | Google Gemini | generateContent | `GEMINI_API_KEY` |
 | OpenRouter | chat/completions | `OPENROUTER_API_KEY` |
 | Groq | chat/completions | `GROQ_API_KEY` |
+| DeepSeek | chat/completions | `DEEPSEEK_API_KEY` |
 | Ollama (locale) | chat/completions | nessuna |
 | Compatibile OpenAI | chat/completions | `LLM_API_KEY`, facoltativa |
 

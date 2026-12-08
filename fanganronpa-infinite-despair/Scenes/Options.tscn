@@ -40,7 +40,7 @@ text = "Opzioni"
 [node name="Subtitle" type="Label" parent="Margin/Page"]
 layout_mode = 2
 theme_type_variation = &"LabelDim"
-text = "Modelli AI e Rizzo-Flow. Le chiavi API non si inseriscono qui: vanno nelle variabili d'ambiente o nei file user://*.key, e non vengono mai mostrate."
+text = "Modelli AI e Rizzo-Flow. La chiave API si incolla qui: finisce nel file user://*.key del provider, mai nelle impostazioni, e non viene mai mostrata."
 
 [node name="Body" type="HBoxContainer" parent="Margin/Page"]
 layout_mode = 2
@@ -88,6 +88,31 @@ text = "—"
 layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"LabelDim"
+text = "—"
+
+[node name="KeyLabel" type="Label" parent="Margin/Page/Body/DetailPanel/Column"]
+layout_mode = 2
+theme_type_variation = &"LabelStatKey"
+text = "CHIAVE API"
+
+[node name="KeyRow" type="HBoxContainer" parent="Margin/Page/Body/DetailPanel/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="KeyField" type="LineEdit" parent="Margin/Page/Body/DetailPanel/Column/KeyRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+secret = true
+placeholder_text = "incolla qui la chiave"
+
+[node name="KeySave" type="Button" parent="Margin/Page/Body/DetailPanel/Column/KeyRow"]
+layout_mode = 2
+text = "Salva"
+
+[node name="KeyHint" type="Label" parent="Margin/Page/Body/DetailPanel/Column"]
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"LabelFaint"
 text = "—"
 
 [node name="ModelLabel" type="Label" parent="Margin/Page/Body/DetailPanel/Column"]

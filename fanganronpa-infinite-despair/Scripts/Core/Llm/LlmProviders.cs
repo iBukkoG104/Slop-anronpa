@@ -73,6 +73,15 @@ public static class LlmProviders
             ApiKeyUserFile = "user://groq.key",
         },
 
+        [LlmProviderId.DeepSeek] = new LlmProviderConfig
+        {
+            Id = LlmProviderId.DeepSeek,
+            DisplayName = "DeepSeek",
+            BaseUrl = "https://api.deepseek.com/v1",
+            ApiKeyEnvVar = "DEEPSEEK_API_KEY",
+            ApiKeyUserFile = "user://deepseek.key",
+        },
+
         [LlmProviderId.Ollama] = new LlmProviderConfig
         {
             Id = LlmProviderId.Ollama,

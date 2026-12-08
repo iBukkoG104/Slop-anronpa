@@ -12,9 +12,10 @@ namespace Fanganronpa.UI;
 /// Schermata delle opzioni. Per ora copre le due cose da cui dipende la simulazione: il
 /// <b>provider LLM</b> che muove i personaggi e il server <b>Rizzo-Flow</b> che quantifica.
 ///
-/// <para>Le chiavi API non si inseriscono qui e non vengono mai mostrate: la schermata dice
-/// soltanto se una chiave è stata trovata e, quando manca, dove va messa. Un campo di testo
-/// per la chiave la scriverebbe nelle impostazioni, e da lì finirebbe copiata ovunque.</para>
+/// <para>La chiave API <b>si incolla qui</b>, ma non si vede e non finisce mai in
+/// <c>settings.cfg</c>: va nel file <c>user://*.key</c> del provider, che è lo stesso posto
+/// da cui il gioco la leggeva già. La casella non mostra mai la chiave salvata — dice solo
+/// che c'è e da dove viene — perché mostrarla la metterebbe in ogni screenshot.</para>
 /// </summary>
 public partial class Options : Control
 {
@@ -24,6 +25,9 @@ public partial class Options : Control
     private Label _providerDetail = null!, _providerState = null!, _modelHint = null!;
     private Label _rizzoStatus = null!, _statusLine = null!;
     private LineEdit _modelField = null!, _baseUrlField = null!, _rizzoField = null!;
+    private LineEdit _keyField = null!;
+    private Label _keyHint = null!;
+    private Button _keySave = null!;
     private Button _listModelsButton = null!, _testLlmButton = null!, _testRizzoButton = null!;
     private OptionButton _modelPicker = null!;
 
@@ -37,6 +41,9 @@ public partial class Options : Control
         _providerRows = GetNode<VBoxContainer>($"{col}/ProviderPanel/Column/Rows");
         _providerDetail = GetNode<Label>($"{col}/DetailPanel/Column/ProviderDetail");
         _providerState = GetNode<Label>($"{col}/DetailPanel/Column/ProviderState");
+        _keyField = GetNode<LineEdit>($"{col}/DetailPanel/Column/KeyRow/KeyField");
+        _keySave = GetNode<Button>($"{col}/DetailPanel/Column/KeyRow/KeySave");
+        _keyHint = GetNode<Label>($"{col}/DetailPanel/Column/KeyHint");
         _modelField = GetNode<LineEdit>($"{col}/DetailPanel/Column/ModelRow/ModelField");
         _modelPicker = GetNode<OptionButton>($"{col}/DetailPanel/Column/ModelRow/ModelPicker");
         _listModelsButton = GetNode<Button>($"{col}/DetailPanel/Column/ModelRow/ListButton");
@@ -67,6 +74,9 @@ public partial class Options : Control
             _modelField.Text = scelto;
             AppSettings.Models[AppSettings.Provider] = scelto;
         };
+
+        _keySave.Pressed += SaveKey;
+        _keyField.TextSubmitted += _ => SaveKey();
 
         _listModelsButton.Pressed += () => _ = ListModelsAsync();
         _testLlmButton.Pressed += () => _ = TestLlmAsync();
@@ -130,6 +140,8 @@ public partial class Options : Control
             : provider.NotReadyReason;
         _providerState.ThemeTypeVariation = provider.Ready ? "LabelDim" : "LabelPink";
 
+        ShowKey(cfg);
+
         _modelField.Text = AppSettings.CurrentModel;
         _baseUrlField.Text = AppSettings.BaseUrlFor(id);
 
@@ -146,6 +158,68 @@ public partial class Options : Control
 
         _testLlmButton.Disabled = !provider.Ready;
         Say("");
+    }
+
+    // ---------------------------------------------------------------- chiave
+
+    /// <summary>
+    /// Dice se c'è una chiave e da dove viene, senza mostrarla mai. La casella resta
+    /// vuota anche quando una chiave c'è: non è un dimenticanza, è che riempirla di
+    /// pallini farebbe credere di poterla rileggere.
+    /// </summary>
+    private void ShowKey(LlmProviderConfig cfg)
+    {
+        _keyField.Text = "";
+
+        if (cfg.ApiKeyUserFile.Length == 0)
+        {
+            _keyField.Editable = false;
+            _keySave.Disabled = true;
+            _keyHint.Text = $"{cfg.DisplayName} non usa una chiave.";
+            return;
+        }
+
+        _keyField.Editable = true;
+        _keySave.Disabled = false;
+
+        _keyHint.Text = LlmProvider.SourceOf(cfg) switch
+        {
+            LlmProvider.KeySource.Saved =>
+                $"Chiave salvata in {cfg.ApiKeyUserFile}. Incollane un'altra per sostituirla, "
+                + "oppure premi «Salva» con la casella vuota per toglierla.",
+
+            LlmProvider.KeySource.Environment =>
+                $"Chiave presa dalla variabile d'ambiente {cfg.ApiKeyEnvVar}. "
+                + "Una chiave salvata qui avrebbe la precedenza.",
+
+            _ => cfg.KeyOptional
+                ? "Nessuna chiave: per questo provider spesso non serve."
+                : $"Nessuna chiave. Incollala qui: finisce in {cfg.ApiKeyUserFile}, "
+                + "mai nelle impostazioni, e non viene mai mostrata.",
+        };
+    }
+
+    /// <summary>Salva la chiave incollata, o la toglie se la casella è vuota.</summary>
+    private void SaveKey()
+    {
+        var cfg = LlmProviders.Get(AppSettings.Provider);
+        string chiave = _keyField.Text.Trim();
+        bool toglie = chiave.Length == 0;
+
+        LlmProvider.SaveApiKey(cfg, chiave);
+
+        // La casella si svuota subito: la chiave non deve restare a schermo un secondo
+        // piu' del necessario.
+        _keyField.Text = "";
+
+        // L'elenco a sinistra mostra chi ha una chiave: va rifatto, o resta una bugia.
+        BuildProviderList();
+        ShowProvider(AppSettings.Provider);
+
+        // Dopo ShowProvider, che chiude con un Say vuoto: prima, il messaggio sparirebbe.
+        Say(toglie
+            ? $"Chiave di {cfg.DisplayName} tolta."
+            : $"Chiave di {cfg.DisplayName} salvata.");
     }
 
     // ---------------------------------------------------------------- azioni
