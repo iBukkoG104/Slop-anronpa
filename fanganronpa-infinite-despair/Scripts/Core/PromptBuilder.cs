@@ -203,6 +203,18 @@ public static class PromptBuilder
         sb.AppendLine("   questo turno invece di raccontarla.");
         sb.AppendLine("6. Resta il personaggio descritto: il suo carattere, il suo modo di parlare, i suoi");
         sb.AppendLine("   limiti. Un personaggio gentile non diventa spietato perché sarebbe comodo.");
+        sb.AppendLine("7. Se non hai una ragione precisa per restare dove sei, vai da qualche parte o");
+        sb.AppendLine("   cerca qualcuno. Stare fermi in una stanza non ti dice niente e non ti salva:");
+        sb.AppendLine("   quello che devi sapere è altrove, e ce l'ha qualcun altro.");
+
+        if (ctx.Present.Count > 0)
+        {
+            sb.AppendLine("8. Nel campo \"battuta\" scrivi una o due frasi che diresti a VOCE ALTA a chi è");
+            sb.AppendLine("   qui con te, adesso. La sentono: non ci metti dentro quello che vuoi tenere");
+            sb.AppendLine("   per te, e non ci metti dentro cose che l'altro non può sapere. Scrivi solo");
+            sb.AppendLine("   le parole, senza virgolette e senza dire chi parla.");
+        }
+
         sb.AppendLine();
         sb.AppendLine("Il pensiero sta fra le 2 e le 6 frasi. L'intenzione è una riga sola.");
         sb.AppendLine();
@@ -211,21 +223,25 @@ public static class PromptBuilder
         sb.AppendLine("Rispondi SOLO con un oggetto JSON, senza testo attorno e senza blocco di codice:");
         sb.AppendLine();
 
+        // I campi si compongono invece di scriverli a mano: sono due le condizioni che li
+        // cambiano (c'è qualcuno nella stanza, va compattata la memoria) e quattro varianti
+        // scritte a mano si scordano di restare d'accordo fra loro.
+        var campi = new List<string>
+        {
+            "\"pensiero\": \"il monologo interiore\"",
+            "\"intenzione\": \"cosa vorresti fare, in una riga\"",
+        };
+
+        if (ctx.Present.Count > 0)
+            campi.Add("\"battuta\": \"cosa dici a voce alta a chi è qui con te\"");
+
         if (ctx.NeedsSynopsis)
-        {
-            sb.AppendLine("{");
-            sb.AppendLine("  \"pensiero\": \"il monologo interiore\",");
-            sb.AppendLine("  \"intenzione\": \"cosa vorresti fare, in una riga\",");
-            sb.AppendLine("  \"sinossi\": \"cosa ti resta dei giorni scorsi\"");
-            sb.AppendLine("}");
-        }
-        else
-        {
-            sb.AppendLine("{");
-            sb.AppendLine("  \"pensiero\": \"il monologo interiore\",");
-            sb.AppendLine("  \"intenzione\": \"cosa vorresti fare, in una riga\"");
-            sb.AppendLine("}");
-        }
+            campi.Add("\"sinossi\": \"cosa ti resta dei giorni scorsi\"");
+
+        sb.AppendLine("{");
+        for (int i = 0; i < campi.Count; i++)
+            sb.AppendLine($"  {campi[i]}{(i < campi.Count - 1 ? "," : "")}");
+        sb.AppendLine("}");
 
         return sb.ToString().TrimEnd();
     }
@@ -264,7 +280,7 @@ public static class PromptBuilder
                 ("prendi", "ti porti via un oggetto che è qui"),
                 ("segui", "vai dietro a qualcuno che sta uscendo"),
                 ("appostati", "resti qui cercando di non farti notare, per vedere chi passa"),
-                ("resta", "rimani qui senza fare niente di particolare"),
+                ("resta", "rimani qui senza fare niente: è il ripiego di chi non ha idee"),
             },
 
             Phase.Investigation => new[]

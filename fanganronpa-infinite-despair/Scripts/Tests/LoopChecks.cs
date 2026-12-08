@@ -45,6 +45,8 @@ public static class LoopChecks
         CheckFollow(pkg);
         CheckCloudFailure(pkg);
         CheckStillTurns(pkg);
+        CheckRegistroVivo(pkg);
+        CheckBattute(pkg);
         CheckRizzoBudget(pkg);
         CheckOptionIds(pkg);
         CheckAfterThoughts(pkg);
@@ -379,10 +381,150 @@ public static class LoopChecks
         var ctx = loop.BuildContext(p0);
         var opzioni = RizzoTurn.LegalActions(p0, ctx).Select(o => o.Id).ToList();
 
-        Check(!opzioni.Contains("resta"),
+        Check(!opzioni.Contains("resta") && !opzioni.Contains("appostati"),
             "dopo troppi turni fermo, restare fermi non è piu' un'opzione");
+        Check(!opzioni.Contains("perquisisci"),
+            "e nemmeno frugare per l'ennesima volta nella stessa stanza");
         Check(opzioni.Contains("muovi"), "ma muoversi sì");
+
+        // In investigazione frugare è il mestiere, non un modo per non decidere.
+        var indagine = RizzoTurn.LegalActions(p0, ctx with { Phase = Phase.Investigation });
+        Check(indagine.Any(o => o.Id == "perquisisci"),
+            "in investigazione invece si fruga anche da fermi");
         Check(!opzioni.Contains("uccidi"), "«uccidi» non è mai un'opzione offerta a Rizzo");
+
+        s.QueueFree();
+
+        // Parlare non è stare fermi. Il contatore serve a scollare chi si pianta, non a
+        // interrompere una conversazione: se contasse anche il parlare, stringendolo si
+        // caccerebbero dalla stanza proprio i due che hanno attaccato discorso.
+        var insieme = NewSession(pkg);
+        var x = insieme.Participants[0];
+        var y = insieme.Participants[1];
+        x.FloorId = y.FloorId = MapData.StartFloor;
+        x.RoomId = y.RoomId = "corrcamere";
+
+        var chiacchiere = new TurnLoop(insieme, Thinker(),
+            Decider(_ => new() { ["azione"] = "parla", ["argomento"] = "banalita" }), new Random(10));
+
+        for (int i = 0; i <= RizzoTurn.MaxStillTurns; i++)
+            chiacchiere.RunTurnAsync().GetAwaiter().GetResult();
+
+        Check(x.RoomId == "corrcamere" && x.StillTurns == 0,
+            "chi parla resta dov'è senza risultare fermo");
+        Check(RizzoTurn.LegalActions(x, chiacchiere.BuildContext(x)).Any(o => o.Id == "resta"),
+            "e restare è ancora un'opzione, per chi ha appena parlato");
+
+        insieme.QueueFree();
+    }
+
+    // ---------------------------------------------------------------- cronaca
+
+    /// <summary>
+    /// I pensieri entrano nella cronaca <b>mentre arrivano</b>, non a fase finita. Chi
+    /// guarda aspetterebbe altrimenti tutto il giro delle richieste davanti a un elenco
+    /// vuoto, e un turno da sedici personaggi dura un minuto buono.
+    ///
+    /// <para>Si prova facendo aspettare il primo che risponde: se la scrittura fosse
+    /// rimandata alla fine della fase, dal suo punto di vista il registro resterebbe
+    /// fermo all'annuncio d'apertura.</para>
+    /// </summary>
+    private static void CheckRegistroVivo(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+        int apertura = s.ThoughtLog.Count;      // l'annuncio delle regole, già dentro
+        bool primo = true, visti = false;
+        object gate = new();
+
+        var loop = new TurnLoop(s, async (m, ctx, ct) =>
+        {
+            bool sonoIlPrimo;
+            lock (gate) { sonoIlPrimo = primo; primo = false; }
+
+            if (sonoIlPrimo)
+            {
+                for (int i = 0; i < 200 && s.ThoughtLog.Count == apertura; i++)
+                    await Task.Delay(10, ct).ConfigureAwait(false);
+
+                visti = s.ThoughtLog.Count > apertura;
+            }
+
+            return new CharacterThought { CharacterId = ctx.Self.Id, Pensiero = "Vado avanti." };
+        }, Decider(_ => new() { ["azione"] = "perquisisci" }), new Random(42));
+
+        loop.RunTurnAsync().GetAwaiter().GetResult();
+
+        Check(visti, "i pensieri entrano nella cronaca mentre arrivano, non a fase finita");
+        Check(s.ThoughtLog.Count(v => !v.IsAnnouncement) == s.Participants.Count,
+            "e ci sono tutti");
+
+        s.QueueFree();
+    }
+
+    /// <summary>
+    /// Quando due si parlano, nella cronaca finisce <b>quello che si sono detti</b>, una
+    /// riga per voce e una volta sola per coppia: A che parla con B e B che parla con A
+    /// sono lo stesso scambio, e scriverlo due volte riempirebbe l'elenco di doppioni.
+    ///
+    /// <para>E le parole dell'altro restano nella memoria di ciascuno: una conversazione
+    /// che non lascia niente non cambia i sospetti di nessuno, e i sospetti sono il
+    /// gioco.</para>
+    /// </summary>
+    private static void CheckBattute(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+
+        // Due nella stessa stanza, gli altri ognuno per sé: così la coppia è una sola e
+        // il bersaglio non ha alternative.
+        var a = s.Participants[0];
+        var b = s.Participants[1];
+        a.FloorId = b.FloorId = MapData.StartFloor;
+        a.RoomId = b.RoomId = "corrcamere";
+
+        var loop = new TurnLoop(s,
+            (m, ctx, ct) => Task.FromResult(new CharacterThought
+            {
+                CharacterId = ctx.Self.Id,
+                Pensiero = "Qualcosa non torna.",
+                Intenzione = "parlo con chi è qui",
+                Battuta = $"Te lo dice {ctx.Self.ShortName}: qui non si scherza.",
+            }),
+            Decider(_ => new() { ["azione"] = "parla", ["argomento"] = "sospetti" }),
+            new Random(41));
+
+        int prima = s.ThoughtLog.Count;
+        var report = loop.RunTurnAsync().GetAwaiter().GetResult();
+
+        var dette = s.ThoughtLog.Skip(prima).Where(v => v.Spoken).ToList();
+
+        Check(report.Outcomes.Count(o => o.Action == "parla") == 2,
+            "parlano solo i due che sono nella stessa stanza");
+        Check(dette.Count == 2,
+            "lo scambio finisce nella cronaca una volta sola, una riga per voce");
+        Check(dette.Any(v => v.Who == a.Character && v.To == b.Character)
+           && dette.Any(v => v.Who == b.Character && v.To == a.Character),
+            "e ogni riga dice chi l'ha detta e a chi");
+        Check(dette.All(v => v.Text.Length > 0 && !v.IsAnnouncement),
+            "una battuta non è un annuncio e non è vuota");
+
+        // Quello che ha detto l'altro, nella memoria di ciascuno, con l'argomento in parole.
+        var memA = s.Memory.For(a.Character.Id).Facts.Where(f => f.Kind == FactKind.Conversazione).ToList();
+        var memB = s.Memory.For(b.Character.Id).Facts.Where(f => f.Kind == FactKind.Conversazione).ToList();
+
+        // Si cerca la battuta, non il nome: il nome dell'altro è nel ricordo comunque
+        // («hai parlato con…»), e un controllo che passa anche senza le parole dette non
+        // sta controllando le parole dette.
+        Check(memA.Any(f => f.Text.Contains($"Te lo dice {b.Character.ShortName}")),
+            "nella memoria di uno c'è quello che gli ha detto l'altro, parola per parola");
+        Check(memB.Any(f => f.Text.Contains($"Te lo dice {a.Character.ShortName}")),
+            "e viceversa");
+        Check(memA.Any(f => f.Text.Contains("chi sospetta")),
+            "e di cosa hanno parlato, in parole invece che con l'id");
+
+        // Chi era solo non si è parlato da sé.
+        var solo = s.Participants[2];
+        Check(!s.Memory.For(solo.Character.Id).Facts.Any(f => f.Kind == FactKind.Conversazione),
+            "chi era solo in una stanza non ha parlato con nessuno");
 
         s.QueueFree();
     }

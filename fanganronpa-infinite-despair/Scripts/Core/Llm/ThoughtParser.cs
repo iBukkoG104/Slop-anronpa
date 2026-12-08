@@ -17,6 +17,12 @@ public sealed class CharacterThought
     public string Intenzione { get; init; } = "";
 
     /// <summary>
+    /// Quello che dice a voce alta a chi è con lui. Vuota è normale: la si chiede soltanto
+    /// quando nella stanza c'è qualcun altro, e se nessuno sente non c'è niente da dire.
+    /// </summary>
+    public string Battuta { get; init; } = "";
+
+    /// <summary>
     /// La sinossi della memoria a lungo termine, riscritta dal personaggio. Presente solo
     /// nei turni in cui si compatta, perché solo lì viene chiesta: vedi
     /// <c>PromptBuilder.SynopsisRequest</c>.
@@ -155,6 +161,7 @@ public static class ThoughtParser
                 : First(o, "id", "character_id", "personaggio", "character"),
             Pensiero = pensiero,
             Intenzione = First(o, "intenzione", "intention", "intent", "azione_desiderata", "azione"),
+            Battuta = First(o, "battuta", "dialogo", "frase", "detto", "line", "speech"),
             Sinossi = First(o, "sinossi", "synopsis", "memoria", "riassunto", "summary"),
             Raw = raw,
             Warnings = warnings,

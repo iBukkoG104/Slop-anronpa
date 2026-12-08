@@ -13,6 +13,9 @@ namespace Fanganronpa.UI;
 /// personaggi ne produce sedici: senza questo elenco quindici scorrono via e nessuno li
 /// legge. Qui restano, col numero di turno davanti, finché la partita dura.</para>
 ///
+/// <para>Pensieri e battute stanno nello stesso elenco e si distinguono a vista: il
+/// pensiero lo sa solo chi l'ha pensato, la battuta l'ha sentita anche l'altro.</para>
+///
 /// <para>È un solo <c>RichTextLabel</c> e non una riga per voce: a venti turni le voci
 /// sono trecento, e trecento nodi ricostruiti a ogni aggiornamento della schermata si
 /// sentono. Si riscrive solo quando il numero di voci cambia davvero.</para>
@@ -64,13 +67,19 @@ public partial class ThoughtHistory : VBoxContainer
     /// Riscrive l'elenco, se c'è qualcosa di nuovo da scrivere.
     /// </summary>
     /// <param name="log">La cronaca, in ordine di accadimento: la più vecchia per prima.</param>
+    /// <param name="count">
+    /// Quante voci mostrare, dalla prima. La cronaca si riempie tutta insieme mentre i
+    /// pensieri arrivano, ma a video escono una ogni tanto: è la schermata a tenere il
+    /// segno, e lo passa qui. Oltre la lunghezza del registro vale la lunghezza.
+    /// </param>
     /// <param name="cast">Serve solo a colorare i nomi dentro il testo.</param>
-    public void Show(IReadOnlyList<SpokenThought> log, IReadOnlyList<CharacterDefinition> cast)
+    public void Show(IReadOnlyList<SpokenThought> log, int count, IReadOnlyList<CharacterDefinition> cast)
     {
-        if (log.Count == _shown) return;
-        _shown = log.Count;
+        count = Mathf.Clamp(count, 0, log.Count);
+        if (count == _shown) return;
+        _shown = count;
 
-        if (log.Count == 0)
+        if (count == 0)
         {
             _text.Text = $"[color={DimColor}]Ancora niente: la partita non è cominciata.[/color]";
             return;
@@ -79,7 +88,7 @@ public partial class ThoughtHistory : VBoxContainer
         var sb = new StringBuilder();
 
         // Dal più recente: quello che è appena successo sta in cima, dove si guarda.
-        for (int i = log.Count - 1; i >= 0; i--)
+        for (int i = count - 1; i >= 0; i--)
         {
             var v = log[i];
             string colore = v.Who != null
@@ -87,8 +96,20 @@ public partial class ThoughtHistory : VBoxContainer
                 : ThoughtBox.Hex(Supervision.MonokumaColor);
 
             sb.Append($"[color={DimColor}]T{v.Turn}[/color]  ");
-            sb.Append($"[b][color={colore}]{ThoughtBox.Escape(v.Speaker)}[/color][/b]\n");
-            sb.Append(ThoughtBox.Colorize(v.Text, cast));
+            sb.Append($"[b][color={colore}]{ThoughtBox.Escape(v.Speaker)}[/color][/b]");
+
+            // Una battuta si vede che è detta: a chi, e fra virgolette. È l'unica cosa
+            // della cronaca che un altro personaggio ha sentito davvero.
+            if (v.Spoken && v.To != null)
+                sb.Append($" [color={DimColor}]→[/color] "
+                        + $"[color={ThoughtBox.Hex(ThoughtBox.NameColor(v.To))}]"
+                        + $"{ThoughtBox.Escape(v.To.DisplayName)}[/color]");
+
+            sb.Append('\n');
+            sb.Append(v.Spoken
+                ? $"[i]«{ThoughtBox.Colorize(v.Text, cast)}»[/i]"
+                : ThoughtBox.Colorize(v.Text, cast));
+
             if (i > 0) sb.Append("\n\n");
         }
 

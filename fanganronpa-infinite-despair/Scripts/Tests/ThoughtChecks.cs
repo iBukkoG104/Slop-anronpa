@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Fanganronpa.Core;
 using Fanganronpa.Data;
 using Fanganronpa.UI;
 
@@ -32,6 +33,7 @@ public static class ThoughtChecks
         CheckEscape();
         CheckNames();
         CheckColors();
+        CheckCronaca();
 
         GD.Print(_failures == 0 ? "   pensieri: tutto ok" : $"   pensieri: {_failures} problemi");
         return _failures;
@@ -49,6 +51,47 @@ public static class ThoughtChecks
         Def("celestia", "Celestia Ludemberg", new Color(0.8f, 0.2f, 0.2f)),
         Def("leon", "Leon Kuwata", new Color(0.9f, 0.5f, 0.2f)),
     };
+
+    /// <summary>
+    /// La cronaca: quante voci escono, in che ordine, e la differenza fra un pensiero e
+    /// una battuta. È la differenza che conta di più per chi guarda — un pensiero lo sa
+    /// solo chi l'ha pensato, una battuta l'ha sentita anche l'altro — e se a video si
+    /// somigliano, l'elenco racconta una partita che non è quella che sta succedendo.
+    /// </summary>
+    private static void CheckCronaca()
+    {
+        var cast = Cast();
+        var junko = cast[0];
+        var leon = cast[3];
+
+        var log = new List<SpokenThought>
+        {
+            new(null, "Puhuhuhu!", 1, 1),
+            new(junko, "Non mi fido di Leon Kuwata.", 2, 1),
+            new(junko, "Dove eri ieri sera?", 2, 1) { Spoken = true, To = leon },
+        };
+
+        var storia = ThoughtHistory.Create();
+        var testo = (RichTextLabel)storia.GetChild(1).GetChild(0);
+
+        // Il freno: a video esce una voce per volta, e la schermata dice fin dove.
+        storia.Show(log, 1, cast);
+        Check(testo.Text.Contains("Puhuhuhu!"), "la prima voce esce");
+        Check(!testo.Text.Contains("Dove eri"), "e quelle dopo aspettano il loro turno");
+
+        storia.Show(log, 3, cast);
+        int pensiero = testo.Text.IndexOf("Non mi fido", System.StringComparison.Ordinal);
+        int battuta = testo.Text.IndexOf("Dove eri", System.StringComparison.Ordinal);
+
+        Check(battuta >= 0 && pensiero > battuta, "la voce più recente sta in cima");
+        Check(testo.Text.Contains("«Dove eri ieri sera?»"),
+            "una battuta si vede che è detta: sta fra virgolette");
+        Check(!testo.Text.Contains("«Non mi fido"), "un pensiero no");
+        Check(testo.Text.Contains("→") && testo.Text.Contains("Leon Kuwata"),
+            "e si vede a chi è stata detta");
+
+        storia.Free();
+    }
 
     private static void CheckEscape()
     {

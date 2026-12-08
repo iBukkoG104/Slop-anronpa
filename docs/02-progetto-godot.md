@@ -652,6 +652,71 @@ trecento nodi ricostruiti a ogni `Refresh()` si sentono. Si riscrive solo quando
 voci cambia. Il pannello si aggiunge da `Supervision._Ready()` e non dalla scena, perché va in
 fondo alla colonna e `AddChild` mette in fondo.
 
+**Le voci escono una ogni tre secondi**, non tutte insieme. Le richieste partono in parallelo
+e i pensieri tornano quasi nello stesso istante: senza il freno quindici scorrevano in un
+frame e a video restava solo l'ultimo. Il registro della partita si riempie comunque appena le
+risposte arrivano — è `Supervision` a tenere il segno di quanto ne è già uscito
+(`AdvanceChronicle`, costante `ThoughtDelay`) e a passarlo a `ThoughtHistory.Show(log, count,
+cast)`. La prima voce non aspetta, e un annuncio mandato a mano salta la coda: l'ha scritto
+chi guarda, in quel momento.
+
+**I pensieri entrano nel registro man mano**, dentro il fan-out, non dopo `Task.WhenAll`:
+l'ordine diventa quello in cui hanno risposto invece dell'ordine del cast, e va bene così —
+l'alternativa era un elenco fermo per tutto il giro delle richieste. Ci scrivono quindi i
+thread delle richieste mentre la schermata lo scorre a ogni frame, e per questo
+`GameSession.ThoughtLog` **non è una lista**: è un vettore immutabile ripubblicato a ogni
+aggiunta sotto lock. Una `List<T>` letta durante un `Add` restituisce una casella ancora vuota
+o un vettore già sostituito. Verificato in `LoopChecks.CheckRegistroVivo`, che fa aspettare il
+primo che risponde: se la scrittura tornasse a fine fase, dal suo punto di vista il registro
+resterebbe fermo all'annuncio d'apertura.
+
+### Le battute: cosa si dicono, non solo cosa pensano
+
+Quando Rizzo decide che due parlano, nella cronaca finiscono **le loro parole**, una riga per
+voce e una volta sola per coppia (A che parla con B e B che parla con A sono lo stesso
+scambio). A video si distinguono da un pensiero: fra virgolette, in corsivo, con una freccia
+verso chi le ha sentite. Un pensiero lo sa solo chi l'ha pensato; una battuta l'ha sentita
+anche l'altro, ed è da lì che nascono i sospetti.
+
+La battuta arriva **col pensiero, nella stessa risposta** (campo `battuta`, chiesto solo
+quando nella stanza c'è qualcun altro). Non è un'ottimizzazione: chi parla con chi lo decide
+Rizzo *dopo* i pensieri, e generare il dialogo a decisioni prese vorrebbe dire ricaricare il
+modello narrativo quando la scheda è già di Rizzo — che su una macchina sola lo sfratta dalla
+VRAM e non si rimedia senza riavviarlo (vedi `docs/03`).
+
+Il prezzo è scritto nel codice come `shortcut:`: **non è un botta e risposta vero.** Sono le
+due battute che ciascuno aveva in bocca, affiancate; nessuno dei due ha sentito l'altro prima
+di parlare. Per un dialogo vero serve una seconda chiamata al modello dopo le decisioni, e
+quella la si potrà fare quando le due inferenze non si contenderanno la stessa scheda.
+
+Le parole dell'altro restano nella memoria di ciascuno (`FactKind.Conversazione`, troncate a
+180 caratteri perché la memoria entra nel prompt con un budget fisso): una conversazione che
+non lascia niente non cambia i sospetti di nessuno. Tutto in `LoopChecks.CheckBattute` e
+`ThoughtChecks.CheckCronaca`.
+
+### Chi si pianta in una stanza
+
+Rizzo ha un bias documentato verso l'inazione: su tre run di prova, 29 azioni su 48 erano
+«non fa niente di particolare». Tre leve, tutte piccole:
+
+- `RizzoTurn.MaxStillTurns` è **2** (era 3): dopo due turni senza far niente, `resta`,
+  `appostati` **e `perquisisci`** spariscono dalle opzioni offerte. Frugare sembra un'azione
+  e non lo è: in esplorazione non c'è ancora niente da trovare (punto 7), quindi alla terza
+  volta nella stessa stanza è solo un modo di non decidere. In investigazione resta, perché
+  lì è il mestiere. Se non avanza nient'altro — stanza senza uscite, nessuno presente — le
+  tre tornano: una lista vuota non è una scelta.
+- Il contatore conta i turni **senza far niente**, non quelli senza muoversi: parlare e
+  seguire qualcuno lo azzerano. Altrimenti stringere la vite caccerebbe dalla stanza proprio
+  i due che hanno appena attaccato discorso (`LoopChecks.CheckStillTurns`).
+- Il prompt chiede esplicitamente di muoversi quando non c'è una ragione per restare, e
+  `resta` nel vocabolario è descritto per quello che è: il ripiego di chi non ha idee.
+
+Quanto basti si vede solo correndo: le leve sono nel prompt e nelle opzioni, non in una
+formula che si possa provare a tavolino. Prima misura, turno 1 con 15 personaggi ciascuno
+nella propria camera: 0 spostamenti, 5 `resta`, 7 `appostati`, 3 `perquisisci`. Al turno 1
+nessuna leva ha ancora morso — il contatore parte da zero — ed è dal terzo che le opzioni
+ferme spariscono.
+
 ### Monokuma, e gli annunci a tutti
 
 Il preside non è un partecipante: non ha una stanza, non pensa, non decide. Sta in

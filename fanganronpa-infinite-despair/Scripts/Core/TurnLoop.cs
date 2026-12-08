@@ -34,6 +34,14 @@ public sealed class TurnOutcome
     public string TargetId { get; set; } = "";
     public string Topic { get; set; } = "";
 
+    /// <summary>
+    /// Quello che ha detto a voce alta, se c'era qualcuno a sentirlo. Arriva col pensiero,
+    /// nella stessa risposta: vedi <c>PromptBuilder</c>. Serve solo se poi parla davvero,
+    /// e chi parla lo decide Rizzo dopo — chiederla sempre costa niente, chiederla dopo
+    /// costerebbe una seconda chiamata al modello a decisioni già prese.
+    /// </summary>
+    public string Line { get; set; } = "";
+
     /// <summary>I sensori letti in questo turno. Serviranno alla policy dell'intento.</summary>
     public Dictionary<string, double> Sensors { get; } = new();
 
@@ -63,7 +71,7 @@ public sealed class TurnOutcome
         {
             "muovi" => $"va in {dove}",
             "segui" => $"segue {Name(s, TargetId)}" + (dove.Length > 0 ? $" in {dove}" : ""),
-            "parla" => $"parla con {Name(s, TargetId)} di {Topic}",
+            "parla" => $"parla con {Name(s, TargetId)} di {RizzoTurn.TopicWords(Topic)}",
             "perquisisci" => "fruga nella stanza",
             "appostati" => "resta a guardare chi passa",
             _ => "non fa niente di particolare",
@@ -190,6 +198,13 @@ public sealed class TurnLoop
                 var thought = await _think(memoria, contesti[p], ct).ConfigureAwait(false);
                 esito.Thought = thought.Pensiero.Trim();
                 esito.Intent = thought.Intenzione.Trim();
+                esito.Line = thought.Battuta.Trim();
+
+                // Nel registro subito, non a fine fase. L'ordine diventa quello in cui
+                // hanno risposto invece dell'ordine del cast, e va bene cosi': chi guarda
+                // vuole vedere la cronaca riempirsi mentre accade, non un blocco di
+                // sedici righe dopo un minuto di schermo fermo.
+                if (esito.Thought.Length > 0) _s.RecordThought(p.Character, esito.Thought);
 
                 if (thought.Warnings.Count > 0 && esito.Thought.Length == 0)
                     esito.AddProblem(string.Join("; ", thought.Warnings));
@@ -212,9 +227,6 @@ public sealed class TurnLoop
         })).ConfigureAwait(false);
 
         report.CloudSeconds = (DateTime.UtcNow - inizio).TotalSeconds;
-
-        foreach (var o in report.Outcomes.Where(o => o.Thought.Length > 0))
-            _s.RecordThought(o.Who.Character, o.Thought);
 
         // Fra uno stadio e l'altro: chi gira in locale restituisce la scheda a Rizzo.
         // Non deve mai far fallire il turno, quindi un guasto qui si ignora.
@@ -346,12 +358,41 @@ public sealed class TurnLoop
             {
                 p.FloorId = o.ToFloorId;
                 p.RoomId = o.ToRoomId;
-                p.StillTurns = 0;
             }
+
+            // Il contatore misura i turni SENZA FAR NIENTE, non quelli senza
+            // muoversi: parlare e seguire qualcuno sono il contrario dello starsene
+            // fermi, e contarli come inazione vorrebbe dire cacciare dalla stanza
+            // proprio le due persone che hanno attaccato discorso.
+            if (mosso || o.Action is "parla" or "segui") p.StillTurns = 0;
             else p.StillTurns++;
 
-            RememberAction(o, daStanza, mosso);
+            RememberAction(o, daStanza, mosso, perId);
             p.PreviousNote = $"Al turno {report.Turn} era in {daStanza} e {o.Summary(_s)}.";
+        }
+
+        // Le conversazioni, nella cronaca: una volta sola per coppia, perche' A che parla
+        // con B e B che parla con A sono lo stesso scambio visto dai due lati.
+        var fatte = new HashSet<string>();
+
+        foreach (var o in report.Outcomes.Where(o => o.Action == "parla" && o.TargetId.Length > 0))
+        {
+            if (!perId.TryGetValue(o.TargetId, out var altro)) continue;
+
+            string a = o.Who.Character.Id, b = o.TargetId;
+            if (!fatte.Add(string.CompareOrdinal(a, b) < 0 ? $"{a}|{b}" : $"{b}|{a}")) continue;
+
+            // La battuta dell'altro c'e' anche se non e' stato lui ad attaccare discorso:
+            // l'aveva in bocca comunque, ed era nella stanza. Non e' un botta e risposta
+            // vero -- nessuno dei due ha sentito l'altro prima di parlare.
+            // shortcut: due battute affiancate invece di un dialogo; per farne uno vero
+            // serve una chiamata al modello dopo le decisioni, e su una macchina sola
+            // quella ricarica sfratta Rizzo dalla VRAM (vedi docs/03).
+            if (o.Line.Length > 0)
+                _s.RecordSpeech(o.Who.Character, altro.Who.Character, o.Line);
+
+            if (altro.Line.Length > 0)
+                _s.RecordSpeech(altro.Who.Character, o.Who.Character, altro.Line);
         }
 
         // Gli incontri si registrano a movimento finito: è chi si ritrova nella stessa
@@ -373,7 +414,8 @@ public sealed class TurnLoop
     }
 
     /// <summary>Quel che il personaggio si porta via del proprio turno.</summary>
-    private void RememberAction(TurnOutcome o, string daStanza, bool mosso)
+    private void RememberAction(
+        TurnOutcome o, string daStanza, bool mosso, Dictionary<string, TurnOutcome> perId)
     {
         string id = o.Who.Character.Id;
         string stanzaOra = RoomName(o.Who.FloorId, o.Who.RoomId);
@@ -381,16 +423,24 @@ public sealed class TurnLoop
         switch (o.Action)
         {
             case "parla":
-                string altro = _s.Participants
-                    .FirstOrDefault(x => x.Character.Id == o.TargetId)?.Character.DisplayName ?? "qualcuno";
+                var altroP = _s.Participants.FirstOrDefault(x => x.Character.Id == o.TargetId);
+                string altro = altroP?.Character.DisplayName ?? "qualcuno";
+                string tema = RizzoTurn.TopicWords(o.Topic);
+
+                // Le parole, non solo il fatto che si siano parlati: una conversazione di
+                // cui non resta niente non cambia i sospetti di nessuno.
+                string suaBattuta = perId.TryGetValue(o.TargetId, out var risposta) ? risposta.Line : "";
 
                 // Lo ricordano tutti e due, ciascuno dal proprio lato.
                 _s.Memory.Private(id, Fact(o, FactKind.Conversazione,
-                    $"hai parlato con {altro} in {daStanza}", 0.45f, o.TargetId));
+                    $"hai parlato con {altro} di {tema} in {daStanza}" + Said(suaBattuta),
+                    0.45f, o.TargetId));
 
                 if (o.TargetId.Length > 0)
                     _s.Memory.Private(o.TargetId, Fact(o, FactKind.Conversazione,
-                        $"{o.Who.Character.DisplayName} ti ha parlato in {daStanza}", 0.45f, id));
+                        $"{o.Who.Character.DisplayName} ti ha parlato di {tema} in {daStanza}"
+                        + Said(o.Line),
+                        0.45f, id));
                 break;
 
             case "perquisisci":
@@ -415,6 +465,19 @@ public sealed class TurnLoop
         if (mosso && o.Action is "parla" or "segui")
             _s.Memory.Private(id, Fact(o, FactKind.Spostamento,
                 $"sei andato da {daStanza} a {stanzaOra}", 0.2f));
+    }
+
+    /// <summary>
+    /// La coda del ricordo: cosa ha detto l'altro, troncata. Il tetto non e' prudenza
+    /// generica — la memoria entra nel prompt con un budget di token fisso, e una battuta
+    /// lunga ruberebbe lo spazio a dieci ricordi piu' vecchi.
+    /// </summary>
+    private static string Said(string line)
+    {
+        line = line.Trim();
+        if (line.Length == 0) return "";
+        if (line.Length > 180) line = line[..180].TrimEnd() + "…";
+        return $"; ti ha detto: «{line}»";
     }
 
     private MemoryFact Fact(TurnOutcome o, FactKind kind, string text, float weight, string about = "") => new()

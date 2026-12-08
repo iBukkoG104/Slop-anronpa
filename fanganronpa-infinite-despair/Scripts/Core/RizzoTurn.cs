@@ -36,11 +36,29 @@ public static class RizzoTurn
     };
 
     /// <summary>
-    /// Quante volte di fila si può restare fermi prima che <c>resta</c> sparisca dalle
-    /// opzioni. Rizzo ha un bias verso l'inazione: senza questo, un personaggio con pensieri
-    /// vaghi si pianta in una stanza per tutta la partita.
+    /// Quante volte di fila si può non fare niente prima che <c>resta</c> e
+    /// <c>appostati</c> spariscano dalle opzioni. Rizzo ha un bias verso l'inazione:
+    /// senza questo, un personaggio con pensieri vaghi si pianta in una stanza per tutta
+    /// la partita — misurato su tre run, 29 azioni su 48 erano «non fa niente».
+    ///
+    /// <para>Era 3, ed erano troppe: tre turni fermi sono mezza giornata in cui non
+    /// succede niente. Parlare e seguire <b>non</b> contano come stare fermi (vedi
+    /// <c>TurnLoop.Apply</c>), quindi stringere qui non spezza le conversazioni.</para>
     /// </summary>
-    public const int MaxStillTurns = 3;
+    public const int MaxStillTurns = 2;
+
+    /// <summary>
+    /// L'argomento in parole, per i ricordi e per il registro. Gli id vanno a Rizzo, le
+    /// parole alle persone: «parla con Kyoko di chi sospetta» si legge, «di sospetti» no.
+    /// </summary>
+    public static string TopicWords(string id) => id switch
+    {
+        "se_stesso" => "sé stesso",
+        "sospetti" => "chi sospetta",
+        "mappa_e_uscite" => "la scuola e le vie d'uscita",
+        "banalita" => "cose di poco conto",
+        _ => id.Length > 0 ? id : "niente in particolare",
+    };
 
     // ---------------------------------------------------------------- stato
 
@@ -125,7 +143,7 @@ public static class RizzoTurn
         ["arma_disponibile_in_stanza"] = ctx.Affordances.HasFlag(Affordance.Weapon),
         ["stanza_insonorizzata"] = ctx.Affordances.HasFlag(Affordance.Soundproof),
         ["stanza_sorvegliata"] = ctx.Affordances.HasFlag(Affordance.Surveillance),
-        ["turni_fermo_nella_stessa_stanza"] = self.StillTurns,
+        ["turni_di_fila_senza_fare_niente"] = self.StillTurns,
     };
 
     // ---------------------------------------------------------------- domande
@@ -233,12 +251,20 @@ public static class RizzoTurn
             opts.Add(new ChoiceOption("segui", "Sta dietro a qualcuno che è qui."));
         }
 
-        opts.Add(new ChoiceOption("perquisisci", "Cerca sistematicamente qualcosa in questa stanza."));
+        // Le tre che lasciano il personaggio dov'è. Il bias verso l'inazione e'
+        // documentato: dopo MaxStillTurns turni senza far niente spariscono tutte,
+        // altrimenti ci si pianta in una stanza per tutta la partita. Anche
+        // <c>perquisisci</c>, che sembra attiva ma non lo e': in esplorazione non c'e'
+        // ancora niente da trovare (punto 7), quindi frugare per la terza volta nella
+        // stessa stanza e' solo un modo di non decidere. In investigazione invece e' il
+        // mestiere, e li' resta.
+        bool fermoDaTroppo = self.StillTurns >= MaxStillTurns && ctx.Phase != Phase.Investigation;
 
-        // Il bias verso l'inazione e' documentato: dopo qualche turno fermo, stare fermi
-        // smette di essere un'opzione, altrimenti ci si pianta.
-        if (self.StillTurns < MaxStillTurns)
+        // Se non resta nient'altro, si tengono: una lista vuota non e' una scelta, e il
+        // personaggio si ritroverebbe a «resta» per ripiego della madre.
+        if (!fermoDaTroppo || opts.Count == 0)
         {
+            opts.Add(new ChoiceOption("perquisisci", "Cerca sistematicamente qualcosa in questa stanza."));
             opts.Add(new ChoiceOption("appostati", "Resta qui senza farsi notare, per vedere chi passa."));
             opts.Add(new ChoiceOption("resta", "Rimane qui senza fare niente di particolare."));
         }

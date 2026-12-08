@@ -37,6 +37,16 @@ public sealed record SpokenThought(CharacterDefinition? Who, string Text, int Tu
 
     /// <summary>Il nome da scrivere davanti alla riga.</summary>
     public string Speaker => Who?.DisplayName ?? Monokuma.DisplayName;
+
+    /// <summary>
+    /// Vero quando la riga e' stata <b>detta a voce alta</b>, non pensata. E' la differenza
+    /// che conta di piu' per chi guarda: un pensiero lo sa solo lui, una battuta l'ha
+    /// sentita anche l'altro, e da li' nascono i sospetti.
+    /// </summary>
+    public bool Spoken { get; init; }
+
+    /// <summary>A chi e' rivolta la battuta. <c>null</c> per un pensiero o un annuncio.</summary>
+    public CharacterDefinition? To { get; init; }
 }
 
 /// <summary>Dove si trova un partecipante e in che stato è.</summary>
@@ -112,12 +122,33 @@ public partial class GameSession : Node
     public List<string> SetupLog { get; } = new();
 
     /// <summary>
-    /// I pensieri prodotti, dal piu' vecchio. Il loop dei turni ci scrive, la schermata
-    /// legge l'ultimo. Non è la memoria dei personaggi: quella è in <see cref="MemoryBook"/>
-    /// ed è per personaggio, mentre questo è il registro di cosa ha pensato chi, per noi che
-    /// guardiamo.
+    /// La cronaca, dalla voce piu' vecchia: pensieri, battute e annunci. Non è la memoria
+    /// dei personaggi — quella è in <see cref="MemoryBook"/> ed è per personaggio — questo è
+    /// il registro di chi ha pensato o detto cosa, per noi che guardiamo.
+    ///
+    /// <para>E' un <b>vettore immutabile ripubblicato a ogni aggiunta</b>, non una lista, e
+    /// non è un vezzo: i pensieri ci entrano man mano che arrivano, quindi ci scrivono i
+    /// thread delle richieste mentre la schermata lo scorre a ogni frame. Una
+    /// <c>List&lt;T&gt;</c> letta durante un <c>Add</c> restituisce una casella ancora vuota
+    /// o un vettore già sostituito; così invece chi legge tiene in mano una copia che non
+    /// cambia più sotto le dita, e l'aggiunta costa una copia di qualche centinaio di
+    /// puntatori qualche volta per turno.</para>
     /// </summary>
-    public List<SpokenThought> ThoughtLog { get; } = new();
+    public IReadOnlyList<SpokenThought> ThoughtLog => _log;
+
+    private readonly object _logLock = new();
+    private volatile SpokenThought[] _log = System.Array.Empty<SpokenThought>();
+
+    private void AddToLog(SpokenThought v)
+    {
+        lock (_logLock)
+        {
+            var piu = new SpokenThought[_log.Length + 1];
+            _log.CopyTo(piu, 0);
+            piu[^1] = v;
+            _log = piu;
+        }
+    }
 
     /// <summary>L'ultimo pensiero prodotto, o <c>null</c> se non ne è ancora stato prodotto.</summary>
     public SpokenThought? LastThought => ThoughtLog.Count > 0 ? ThoughtLog[^1] : null;
@@ -149,7 +180,7 @@ public partial class GameSession : Node
     /// </summary>
     public void Announce(string text, MemoryFact remembered)
     {
-        ThoughtLog.Add(new SpokenThought(null, text, Turn, Chapter));
+        AddToLog(new SpokenThought(null, text, Turn, Chapter));
 
         foreach (var p in Participants.Where(p => p.Alive))
             Memory.For(p.Character.Id).Remember(remembered);
@@ -201,7 +232,7 @@ public partial class GameSession : Node
         RosterTitle = title;
         Participants.Clear();
         SetupLog.Clear();
-        ThoughtLog.Clear();
+        lock (_logLock) _log = System.Array.Empty<SpokenThought>();
         Memory = new MemoryBook();
         if (notes != null) SetupLog.AddRange(notes);
         Floors = MapData.BuildFloors(roster);
@@ -282,11 +313,24 @@ public partial class GameSession : Node
         }
     }
 
-    /// <summary>Registra un pensiero. Lo chiama il loop dei turni dopo la risposta del modello.</summary>
+    /// <summary>
+    /// Registra un pensiero. Lo chiama il loop dei turni <b>appena</b> la risposta del
+    /// modello arriva, da un thread qualsiasi: vedi <see cref="ThoughtLog"/>.
+    /// </summary>
     public void RecordThought(CharacterDefinition who, string text)
     {
         if (text.Trim().Length == 0) return;
-        ThoughtLog.Add(new SpokenThought(who, text.Trim(), Turn, Chapter));
+        AddToLog(new SpokenThought(who, text.Trim(), Turn, Chapter));
+    }
+
+    /// <summary>
+    /// Registra una battuta: quello che un personaggio ha detto a voce alta a un altro.
+    /// Finisce nella cronaca accanto ai pensieri, marcata come detta.
+    /// </summary>
+    public void RecordSpeech(CharacterDefinition who, CharacterDefinition to, string text)
+    {
+        if (text.Trim().Length == 0) return;
+        AddToLog(new SpokenThought(who, text.Trim(), Turn, Chapter) { Spoken = true, To = to });
     }
 
     public Floor? FindFloor(string id) => Floors.FirstOrDefault(f => f.Id == id);

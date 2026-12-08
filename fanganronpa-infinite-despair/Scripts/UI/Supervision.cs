@@ -33,6 +33,20 @@ public partial class Supervision : Control
 	/// <summary>Il rosso con cui parla il preside. Non e' di nessun personaggio: e' suo.</summary>
 	public static readonly Color MonokumaColor = new("#ff4d6d");
 
+	/// <summary>
+	/// Quanto resta a video una voce della cronaca prima che arrivi la successiva.
+	///
+	/// <para>I pensieri di un turno arrivano quasi tutti insieme — le richieste partono in
+	/// parallelo — e senza questa pausa quindici scorrevano in un frame: a video restava
+	/// l'ultimo e gli altri non li leggeva nessuno. Tre secondi sono il tempo di leggere
+	/// due righe; sedici voci vogliono meno di un minuto, e un turno dura di piu'.</para>
+	/// </summary>
+	private const double ThoughtDelay = 3.0;
+
+	/// <summary>Quante voci della cronaca sono già uscite, e da quanto c'è l'ultima.</summary>
+	private int _visible;
+	private double _sinceShown;
+
 	/// <summary>L'ultimo avanzamento ricevuto, e quello già mostrato: vedi <see cref="OnTurnProgress"/>.</summary>
 	private volatile TurnProgress? _progress;
 	private TurnProgress? _progressShown;
@@ -185,21 +199,37 @@ public partial class Supervision : Control
 	public override void _Process(double delta)
 	{
 		var p = _progress;
-		if (p == null || ReferenceEquals(p, _progressShown)) return;
-		_progressShown = p;
+		if (p != null && !ReferenceEquals(p, _progressShown))
+		{
+			_progressShown = p;
+			_statusDetail.Text = p.Total > 0 ? $"{p.Step} {p.Done}/{p.Total}" : p.Step;
 
-		_statusDetail.Text = p.Total > 0 ? $"{p.Step} {p.Done}/{p.Total}" : p.Step;
+			// In Vita Quotidiana la barra di stato è nascosta, e con lei finiva nascosto
+			// anche l'avanzamento del turno: l'unica riga che dice a che punto siamo.
+			_statusDetail.Visible = true;
+		}
 
-		var cast = _s.Participants.Select(x => x.Character).ToList();
+		AdvanceChronicle(delta);
+	}
 
-		if (p.Who != null && p.Thought.Length > 0)
-			_thoughts.ShowThought(p.Who, p.Thought, cast);
+	/// <summary>
+	/// Fa uscire la prossima voce della cronaca, se è passato il suo tempo.
+	///
+	/// <para>Il registro della partita si riempie man mano che le risposte arrivano; qui si
+	/// tiene il segno di quanto ne è già uscito a video. La prima voce non aspetta — dopo
+	/// un turno fermo si vuole vedere subito qualcosa — e le altre una ogni
+	/// <see cref="ThoughtDelay"/>.</para>
+	/// </summary>
+	private void AdvanceChronicle(double delta)
+	{
+		_sinceShown += delta;
 
-		// I pensieri entrano nel registro tutti insieme a fine fase, non appena arrivano:
-		// l'ordine deve essere stabile, non quello in cui hanno risposto. Si aggiorna
-		// anche qui perche' le decisioni durano minuti, e aspettare la fine del turno
-		// vorrebbe dire guardare un elenco vuoto per tutto quel tempo.
-		_history.Show(_s.ThoughtLog, cast);
+		if (_visible >= _s.ThoughtLog.Count) return;
+		if (_visible > 0 && _sinceShown < ThoughtDelay) return;
+
+		_visible++;
+		_sinceShown = 0;
+		RefreshThought();
 	}
 
 	/// <summary>
@@ -246,29 +276,34 @@ public partial class Supervision : Control
 	}
 
 	/// <summary>
-	/// Mostra l'ultimo pensiero prodotto dalla simulazione. Finché il loop dei turni non
-	/// esiste, il riquadro dice che non c'è niente da mostrare invece di restare vuoto.
+	/// Mostra la voce della cronaca a cui siamo arrivati, e l'elenco fin lì. Non è l'ultima
+	/// prodotta: è l'ultima <b>uscita</b>, perché escono una ogni tanto (vedi
+	/// <see cref="AdvanceChronicle"/>) e il riquadro e l'elenco devono dire la stessa cosa.
 	/// </summary>
 	private void RefreshThought()
 	{
 		var cast = _s.Participants.Select(p => p.Character).ToList();
-		_history.Show(_s.ThoughtLog, cast);
+		var log = _s.ThoughtLog;
 
-		var ultimo = _s.LastThought;
+		// Una partita nuova svuota il registro: il segno non può restare oltre la fine.
+		_visible = Math.Min(_visible, log.Count);
+		_history.Show(log, _visible, cast);
 
-		if (ultimo == null)
+		if (_visible == 0)
 		{
 			_thoughts.ShowPlaceholder("Non c'e' ancora niente da mostrare.");
 			return;
 		}
 
+		var voce = log[_visible - 1];
+
 		// Chi parla puo' non essere un partecipante: il preside annuncia, e il suo
 		// ritratto non viene dal pacchetto dei personaggi.
-		if (ultimo.Who == null)
+		if (voce.Who == null)
 			_thoughts.ShowAnnouncement(
-				ultimo.Speaker, ultimo.Text, Monokuma.PortraitPath, MonokumaColor, cast);
+				voce.Speaker, voce.Text, Monokuma.PortraitPath, MonokumaColor, cast);
 		else
-			_thoughts.ShowThought(ultimo.Who, ultimo.Text, cast);
+			_thoughts.ShowThought(voce.Who, voce.Spoken ? $"«{voce.Text}»" : voce.Text, cast);
 	}
 
 	// --------------------------------------------------------------- annuncio
@@ -334,6 +369,10 @@ public partial class Supervision : Control
 		}
 
 		_s.Announce(testo);
+
+		// L'annuncio non si mette in coda dietro ai pensieri ancora da mostrare: l'ha
+		// scritto chi guarda, in questo momento, e deve comparire adesso.
+		_visible = _s.ThoughtLog.Count;
 		Refresh();
 	}
 
