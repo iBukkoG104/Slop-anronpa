@@ -91,7 +91,13 @@ public sealed record LlmModelInfo(
 /// Come raggiungere un provider: indirizzo, chiave, modello di partenza. Tenuta separata dal
 /// provider perché è la parte che l'utente configura.
 /// </summary>
-public sealed class LlmProviderConfig
+/// <remarks>
+/// È un <c>record</c> perché la copia con una modifica si fa con <c>with</c>: cambiare
+/// l'indirizzo senza perdere il resto. Prima la copia era scritta a mano campo per campo in
+/// <c>LlmProviders.Create</c>, e il primo campo aggiunto dopo — <see cref="ReasoningEffort"/>
+/// — si perse per strada, proprio sull'unica strada che il gioco percorre davvero.
+/// </remarks>
+public sealed record LlmProviderConfig
 {
     public required LlmProviderId Id { get; init; }
 
@@ -116,4 +122,19 @@ public sealed class LlmProviderConfig
 
     /// <summary>Nome leggibile, per l'interfaccia.</summary>
     public string DisplayName { get; init; } = "";
+
+    /// <summary>
+    /// Quanto deve ragionare il modello prima di rispondere, se il server lo sa fare.
+    /// Vuoto = non se ne parla nella richiesta.
+    ///
+    /// <para><b>«none» sui server locali, e non è un dettaglio.</b> Quasi tutti i modelli
+    /// piccoli usciti di recente ragionano prima di rispondere, e ragionando si mangiano
+    /// l'intero budget di token: la risposta non arriva mai. Misurato sullo stesso prompt,
+    /// con Ollama: qwen3.5:4b impiega 23–42 s e non risponde, con <c>reasoning_effort</c>
+    /// a «none» risponde in 1,5–2 s. Vale anche per lfm3 e granite.</para>
+    ///
+    /// <para>Non si manda ai provider remoti: lì «none» non è un valore legale ovunque, e
+    /// una richiesta rifiutata è peggio di un modello lento.</para>
+    /// </summary>
+    public string ReasoningEffort { get; init; } = "";
 }

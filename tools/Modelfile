@@ -1,0 +1,14 @@
+# Il modello che muove i personaggi di Slop-anronpa.
+#
+# Due aggiustamenti rispetto alla base, tutti e due necessari:
+#
+#  - num_ctx 8192: la finestra di Ollama e' 4096 di partenza, e il prompt di un
+#    personaggio arriva a ~2500 token piu' 1500 di memoria piu' la risposta. A 4096
+#    Ollama tronca in silenzio dall'inizio, cioe' butta via proprio le regole.
+#  - num_predict 3000: un modello di ragionamento spende il budget a ragionare e non
+#    arriva mai alla risposta. Il gioco spegne il ragionamento con reasoning_effort,
+#    ma il margine serve lo stesso quando chiede anche la sinossi della memoria.
+FROM qwen3.5:4b
+PARAMETER num_ctx 8192
+PARAMETER num_predict 3000
+PARAMETER temperature 1.0

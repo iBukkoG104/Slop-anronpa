@@ -327,6 +327,12 @@ e lo aggiunge dove è interessante — i rapporti, le impressioni — non dove r
 
 **I modelli locali**
 
+- **Il modello locale è `slopanronpa:4b`**, creato qui da `qwen3.5:4b` con
+  [`tools/Modelfile`](tools/Modelfile). Il perché, le alternative provate e i tempi stanno
+  in [`docs/03-modello-locale.md`](docs/03-modello-locale.md). In breve: il ragionamento si
+  spegne con `reasoning_effort: "none"` (lo manda il gioco) e la finestra si allarga a 8192
+  con il Modelfile, perché `num_ctx` non passa dall'endpoint compatibile OpenAI e a 4096
+  Ollama **tronca in silenzio dall'inizio**, buttando via le regole del prompt.
 - **Ai modelli di ragionamento 1024 token non bastano.** Con `lfm3` (1,7 B) il campo
   `content` restava vuoto, la risposta arrivava tutta in `reasoning`, e il pensiero del
   personaggio diventava il ragionamento del modello in inglese («We need to write a

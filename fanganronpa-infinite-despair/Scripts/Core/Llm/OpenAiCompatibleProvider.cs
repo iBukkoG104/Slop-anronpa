@@ -28,10 +28,11 @@ public class OpenAiCompatibleProvider : LlmProvider
             msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
     }
 
-    protected override JsonObject BuildBody(LlmRequest req) => BuildBodyFor(req);
+    protected override JsonObject BuildBody(LlmRequest req) =>
+        BuildBodyFor(req, Config.ReasoningEffort);
 
     /// <summary>Esposto perché i test possano verificare la forma della richiesta senza rete.</summary>
-    public static JsonObject BuildBodyFor(LlmRequest req)
+    public static JsonObject BuildBodyFor(LlmRequest req, string reasoningEffort = "")
     {
         var messages = new JsonArray();
 
@@ -50,6 +51,11 @@ public class OpenAiCompatibleProvider : LlmProvider
 
         if (req.Json)
             body["response_format"] = new JsonObject { ["type"] = "json_object" };
+
+        // Vedi LlmProviderConfig.ReasoningEffort: sui server locali spegne il ragionamento,
+        // che altrimenti si mangia tutto il budget senza arrivare alla risposta.
+        if (reasoningEffort.Length > 0)
+            body["reasoning_effort"] = reasoningEffort;
 
         return body;
     }

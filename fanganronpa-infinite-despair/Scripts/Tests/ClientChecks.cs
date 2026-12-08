@@ -305,6 +305,46 @@ public static class ClientChecks
         Check(oai.TryGetProperty("response_format", out var rf)
            && rf.GetProperty("type").GetString() == "json_object", "OpenAI: la modalità JSON si dichiara");
 
+        // Il ragionamento si spegne solo dove il catalogo lo chiede, e solo se chiesto:
+        // «none» non è un valore legale su tutti i server remoti.
+        Check(!oai.TryGetProperty("reasoning_effort", out _),
+            "OpenAI: senza richiesta esplicita, reasoning_effort non si manda");
+
+        var spento = JsonDocument.Parse(
+            OpenAiCompatibleProvider.BuildBodyFor(req, "none").ToJsonString()).RootElement;
+        Check(spento.TryGetProperty("reasoning_effort", out var re) && re.GetString() == "none",
+            "OpenAI: dove serve, reasoning_effort viaggia nella richiesta");
+
+        Check(LlmProviders.Get(LlmProviderId.Ollama).ReasoningEffort == "none",
+            "il catalogo spegne il ragionamento su Ollama: altrimenti i modelli piccoli non rispondono");
+        Check(LlmProviders.Get(LlmProviderId.Anthropic).ReasoningEffort.Length == 0,
+            "e non lo spegne sui provider remoti, dove il valore potrebbe non essere legale");
+
+        // Sostituire l'indirizzo non deve far cadere nient'altro. È successo davvero:
+        // la copia era scritta a mano campo per campo, ReasoningEffort non era nell'elenco,
+        // e il gioco — che passa SEMPRE un indirizzo — si ritrovava col ragionamento acceso.
+        // Il controllo gira su tutte le proprietà, così vale anche per i campi di domani.
+        foreach (var id in System.Enum.GetValues<LlmProviderId>())
+        {
+            var originale = LlmProviders.Get(id);
+            var spostato = LlmProviders.ConfigFor(id, "http://altrove:1234/v1/");
+
+            Check(spostato.BaseUrl == "http://altrove:1234/v1",
+                $"{id}: l'indirizzo viene sostituito e la barra finale tolta");
+
+            foreach (var prop in typeof(LlmProviderConfig).GetProperties())
+            {
+                if (prop.Name == nameof(LlmProviderConfig.BaseUrl)) continue;
+                if (!Equals(prop.GetValue(originale), prop.GetValue(spostato)))
+                {
+                    Check(false, $"{id}: cambiando indirizzo si è perso {prop.Name}");
+                    return;
+                }
+            }
+        }
+
+        Check(true, "cambiare indirizzo conserva tutto il resto della configurazione");
+
         var senzaSystem = OpenAiCompatibleProvider.BuildBodyFor(
             new LlmRequest { Model = "m", User = "ciao" });
         Check(JsonDocument.Parse(senzaSystem.ToJsonString()).RootElement

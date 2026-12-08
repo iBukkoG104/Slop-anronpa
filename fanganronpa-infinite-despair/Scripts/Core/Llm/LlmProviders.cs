@@ -79,6 +79,7 @@ public static class LlmProviders
             DisplayName = "Ollama (locale)",
             BaseUrl = "http://127.0.0.1:11434/v1",
             KeyOptional = true,
+            ReasoningEffort = "none",
         },
 
         [LlmProviderId.OpenAiCompatible] = new LlmProviderConfig
@@ -86,6 +87,7 @@ public static class LlmProviders
             Id = LlmProviderId.OpenAiCompatible,
             DisplayName = "Server compatibile OpenAI",
             BaseUrl = "http://127.0.0.1:8000/v1",
+            ReasoningEffort = "none",
             ApiKeyEnvVar = "LLM_API_KEY",
             ApiKeyUserFile = "user://llm.key",
             KeyOptional = true,
@@ -102,25 +104,22 @@ public static class LlmProviders
     /// l'indirizzo lo decide chi li ospita; <paramref name="apiKey"/> per passarla a mano
     /// invece di leggerla dall'ambiente.
     /// </summary>
+    /// <summary>
+    /// La configurazione di un provider, con l'indirizzo eventualmente sostituito.
+    ///
+    /// <para>Un <c>with</c>, non una copia a mano: la copia a mano dimentica i campi
+    /// aggiunti dopo, in silenzio e solo a gioco acceso.</para>
+    /// </summary>
+    public static LlmProviderConfig ConfigFor(LlmProviderId id, string? baseUrl = null) =>
+        baseUrl == null ? Catalog[id] : Catalog[id] with { BaseUrl = baseUrl.TrimEnd('/') };
+
     public static LlmProvider Create(
         LlmProviderId id,
         string? baseUrl = null,
         string? apiKey = null,
         HttpClient? http = null)
     {
-        var config = Catalog[id];
-
-        if (baseUrl != null)
-            config = new LlmProviderConfig
-            {
-                Id = config.Id,
-                DisplayName = config.DisplayName,
-                BaseUrl = baseUrl.TrimEnd('/'),
-                ApiKeyEnvVar = config.ApiKeyEnvVar,
-                ApiKeyUserFile = config.ApiKeyUserFile,
-                DefaultModel = config.DefaultModel,
-                KeyOptional = config.KeyOptional,
-            };
+        var config = ConfigFor(id, baseUrl);
 
         return id switch
         {
