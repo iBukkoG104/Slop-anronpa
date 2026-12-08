@@ -1,6 +1,6 @@
 # Handoff — Fanganronpa: Infinite Despair
 
-Documento per riprendere il lavoro da zero di contesto. Aggiornato al commit `2fe11ec`.
+Documento per riprendere il lavoro da zero di contesto. Aggiornato al 2026-12-08.
 
 Repo: <https://github.com/iBukkoG104/Slop-anronpa> · branch `main` · lingua di lavoro: **italiano**.
 
@@ -8,9 +8,11 @@ Repo: <https://github.com/iBukkoG104/Slop-anronpa> · branch `main` · lingua di
 
 ## 1. Cos'è
 
-Una simulazione in cui **15 modelli LLM diversi** (per marca, costo e dimensione) giocano
-una partita in stile Danganronpa. Quindici personaggi chiusi in una scuola, liberi di
-esplorare, parlare e sospettarsi. **Nessuno è designato assassino**: l'omicidio è
+Una simulazione in cui **un modello LLM muove un cast di personaggi** che giocano una partita
+in stile Danganronpa. Da 6 a 32 studenti chiusi in una scuola, liberi di esplorare, parlare e
+sospettarsi. L'idea iniziale era un modello diverso per personaggio; dal 2026-12-06 è una sola
+IA, perché l'asimmetria che fa il gioco sta nella **memoria per personaggio**, non nel marchio
+del modello. **Nessuno è designato assassino**: l'omicidio è
 emergente. Dopo la scoperta di un cadavere parte l'investigazione a tempo, poi il Class
 Trial, dove i sopravvissuti discutono e votano. Voto corretto → muore solo l'assassino;
 voto sbagliato → muoiono tutti gli altri e l'assassino scappa.
@@ -83,6 +85,8 @@ muovono da soli, nessuno muore davvero.
 | Client Rizzo-Flow (`Core/RizzoClient.cs`) | fatto, verificato offline + sonda dal vivo |
 | Client OpenRouter (`Core/OpenRouterClient.cs`) | fatto, verificato offline |
 | Selezione del cast a mano, 6–32, fra più pacchetti | fatto, verificato a schermo |
+| Memoria per personaggio (`Core/Memory.cs`) | fatto, ibrida: vedi §7 |
+| Prompt cloud (`Core/PromptBuilder.cs`) | fatto, verificato su prompt reali |
 | **Tutto il resto** | **da fare** |
 
 ---
@@ -165,11 +169,11 @@ nell'editor rompe il `GetNode` corrispondente.
 
 | Decisione | Motivo |
 | --- | --- |
-| **Godot 4 + C#**, non Python né GDScript | C# ha `async/await` veri per le 15 chiamate parallele a OpenRouter, e JSON tipizzato (`double?` costringe a gestire i sensori astenuti, che in GDScript diventano zeri silenziosi) |
+| **Godot 4 + C#**, non Python né GDScript | C# ha `async/await` veri per le chiamate cloud in parallelo (una per personaggio, da 6 a 32), e JSON tipizzato (`double?` costringe a gestire i sensori astenuti, che in GDScript diventano zeri silenziosi) |
 | **Rizzo-Flow = sensori, madre = policy** | misurato, vedi §2 |
 | **Una richiesta per personaggio per turno**, non una per domanda | il prefill dello stato è condiviso fra le domande; una per domanda è un anti-pattern esplicito del repo Rizzo-Flow |
 | **Un solo server Rizzo-Flow**, non 15 | è stateless e serializza comunque; "avviare un altro processo per andare più veloce" è un anti-pattern documentato |
-| **Cloud in parallelo, Rizzo in serie** | `Task.WhenAll` per i 15 modelli, poi le decisioni una alla volta |
+| **Cloud in parallelo, Rizzo in serie** | `Task.WhenAll` per i personaggi, poi le decisioni una alla volta |
 | **UI nelle scene, non nel codice** | perché mappa e grafica vanno rifinite nell'editor |
 | **Colore del personaggio ricavato dal PNG** | `SampleBackground` campiona un anello dentro il bordo bianco; `FallbackTint` usa un hash dell'id quando manca l'immagine. Nessuna tabella colori da mantenere |
 
@@ -199,8 +203,8 @@ Una cosa è **ferma per scelta**, aggiornato al 2026-12-06:
 L'autrice sta inoltre preparando i **segnalini dei personaggi OC** del pacchetto `fr-id`
 (16 voci, immagini in arrivo a 600×600).
 
-Il lavoro utile nel frattempo è quello **senza interfaccia**: memoria dei personaggi
-(punto 2), prompt cloud (2b), loop dei turni (5), policy dell'intento (6).
+Il lavoro utile nel frattempo è quello **senza interfaccia**. Memoria (punto 2) e prompt
+cloud (2b) sono fatti; restano il loop dei turni (5) e la policy dell'intento (6).
 
 ### Opzioni — fatta il 2026-12-06
 
@@ -249,9 +253,9 @@ perché i segnalini si vedono a 20–44px mentre le immagini sono 296px o 600px.
 
 | # | Cosa | Dove |
 | --- | --- | --- |
-| 2 | **Memoria per personaggio** — fatti strutturati + sinossi narrativa | nuovo `Core/Memory.cs` |
-| 2b | **Prompt cloud** — deve tenere vivo il movente a ogni turno | nuovo `Core/PromptBuilder.cs` |
-| 2c | **Cast dei modelli** — quali modelli, uno per personaggio | su `ListModelsAsync()` |
+| 2 | ~~Memoria per personaggio~~ | **fatto**, `Core/Memory.cs` |
+| 2b | ~~Prompt cloud~~ | **fatto**, `Core/PromptBuilder.cs` |
+| 2c | ~~Cast dei modelli~~ | **superato**: una sola IA, provider a scelta |
 | 3 | ~~Client OpenRouter~~ | **fatto**, `Core/OpenRouterClient.cs` |
 | 4 | ~~Client Rizzo-Flow~~ | **fatto**, `Core/RizzoClient.cs` |
 | 4b | ~~Roster flessibile 6–32 + selezione fra più pacchetti~~ | **fatto**, `RosterBuilder` + `PackageSelect` |
@@ -263,14 +267,37 @@ perché i segnalini si vedono a 20–44px mentre le immagini sono 296px o 600px.
 | 10 | **Class Trial** — dibattito, prove, voto con doppio controllo invertito | nuova scena |
 
 Il punto 1 è bloccante per 7 e 9: il sistema degli alibi ha bisogno di sapere quali stanze
-confinano. Il punto 2 è bloccante per 3.
+confinano.
 
-**Decisione aperta sul punto 2**, mai risolta: *chi scrive la sinossi della memoria a lungo
-termine?* Se la scrive il modello cloud, i personaggi possono **ricordare male** — che per un
-gioco di deduzione è una feature. Se la compone il programma madre da fatti strutturati, la
-memoria è esatta ma i personaggi diventano registratori perfetti. La via mista (fatti
-oggettivi esatti + sinossi narrativa soggettiva) è probabilmente giusta, ma va decisa
-dall'autrice perché cambia lo schema JSON dello stato.
+### La memoria è ibrida — deciso dall'autrice il 2026-12-08
+
+*Chi scrive la sinossi della memoria a lungo termine?* La decisione, rimasta aperta per due
+sessioni, è: **la prosa la scrive il modello, la spina dorsale la tiene la madre.**
+
+Il motivo per cui non la scrive la madre: la sinossi è il carburante del movente, e il
+movente è il rischio numero uno del progetto (§2). Un elenco di trattini — `hai incrociato:
+byakuya ×7` — è fattualmente corretto e motivazionalmente morto. Una riga in prima persona
+— *«Byakuya non ha smesso un attimo di trattarti come servitù»* — tiene in piedi
+`forza_motivo`, che è il sensore su cui si decide se qualcuno uccide.
+
+Il motivo per cui non la scrive solo il modello: `ApplySynopsis` **cancella** i fatti piegati,
+quindi chi scrive la sinossi diventa il padrone dell'archivio degli alibi. Un alibi del turno
+12 letto al turno 30 vivrebbe solo dentro la prosa, e un processo deciso su un ricordo che
+nessuno può ispezionare non è un mistero deducibile.
+
+Come sta in piedi, in `Core/Memory.cs`:
+
+| | |
+| --- | --- |
+| **Finestre critiche** | `Protect(da, a)` / `MemoryBook.ProtectWindow`: i fatti dentro l'intorno di un omicidio non si piegano **mai**. Le morti erano già immuni |
+| **Prosa dal modello** | campo `sinossi` nel JSON del turno, chiesto **solo** quando `NeedsFold` è vero: nessuna chiamata in più, nessun carico nei turni normali |
+| **Ripiego** | `FoldWithModel` applica la prosa e, se è vuota o inservibile, chiama `FoldWithoutModel`. Un turno non si perde per una risposta mancata |
+| **Tetto duro** | `ApplySynopsis` riporta sempre il testo entro `TokenBudget.SynopsisMaxTokens`: la garanzia sul contesto non dipende da chi scrive la prosa |
+| **Ordine di lettura** | `Render(budget, pinnedFirst: true)` in investigazione e al processo: lì un incontro di dieci turni fa conta più di un corridoio attraversato adesso |
+
+Dimenticare lo facevano già entrambe le vie (`FoldWithoutModel` butta gli spostamenti e
+collassa gli incontri in un conteggio). Quello che aggiunge il modello è **ricordare storto**,
+e lo aggiunge dove è interessante — i rapporti, le impressioni — non dove romperebbe il gioco.
 
 ---
 

@@ -31,6 +31,7 @@ public static class MemoryChecks
         CheckBudget();
         CheckPriority();
         CheckFold();
+        CheckPinned();
         CheckDistribution();
         CheckTokenEstimate();
 
@@ -179,6 +180,67 @@ public static class MemoryChecks
 
         Check(new CharacterMemory("x").NeedsFold(1, 4000) == false,
             "una memoria vuota non ha bisogno di essere compattata");
+    }
+
+    /// <summary>
+    /// La meta' esatta della memoria ibrida: ciò che cade in una finestra critica non viene
+    /// riscritto da nessuno, nemmeno dal modello. È la condizione perché un alibi di dieci
+    /// turni fa sia ancora ispezionabile al processo.
+    /// </summary>
+    private static void CheckPinned()
+    {
+        var m = new CharacterMemory("makoto");
+        for (int t = 1; t <= 20; t++) m.Remember(Fact(t, $"fatto del turno {t}"));
+        m.Protect(7, 9, "omicidio di Sayaka");
+
+        Check(m.IsPinned(Fact(8, "x")), "un fatto dentro la finestra è protetto");
+        Check(!m.IsPinned(Fact(6, "x")), "uno fuori no");
+        Check(m.IsPinned(Fact(3, "x", FactKind.Morte)), "una morte è protetta sempre, finestra o no");
+
+        var piegabili = m.Foldable(currentTurn: 20, keepRecentTurns: 5);
+        Check(piegabili.All(f => f.Turn < 7 || f.Turn > 9),
+            "i fatti protetti non sono piegabili");
+
+        m.FoldWithoutModel(currentTurn: 20, keepRecentTurns: 5);
+        Check(m.Facts.Count(f => f.Turn >= 7 && f.Turn <= 9) == 3,
+            "e dopo il compattamento sono ancora tutti e tre, letterali");
+
+        // Una finestra dichiarata due volte non raddoppia.
+        m.Protect(7, 9, "di nuovo");
+        Check(m.CriticalWindows.Count == 1, "la stessa finestra non si somma a sé stessa");
+        m.Protect(9, 7, "all'incontrario");
+        Check(m.CriticalWindows.Count == 1, "e nemmeno scritta al contrario");
+
+        // In investigazione i protetti passano davanti: con poco spazio si tiene l'alibi,
+        // non il corridoio attraversato un istante fa.
+        var stretta = new CharacterMemory("kyoko");
+        for (int t = 1; t <= 60; t++)
+            stretta.Remember(Fact(t, $"al turno {t} sei passata da un corridoio qualunque",
+                                  FactKind.Spostamento, 0.2f));
+        stretta.Protect(5, 6, "omicidio");
+        stretta.Remember(Fact(5, "hai visto Leon uscire dal bagno di corsa", FactKind.Incontro, 0.9f, "leon"));
+
+        string normale = stretta.Render(220);
+        string processo = stretta.Render(220, pinnedFirst: true);
+        Check(!normale.Contains("uscire dal bagno"),
+            "col budget stretto la resa normale tiene il presente");
+        Check(processo.Contains("uscire dal bagno"),
+            "e quella del processo tiene il fatto protetto");
+
+        // Niente piega a vuoto: una memoria tutta protetta non chiede di compattare in
+        // eterno, altrimenti si pagherebbe una chiamata al modello a ogni turno per nulla.
+        var tutta = new CharacterMemory("leon");
+        tutta.Protect(1, 100, "capitolo intero sotto indagine");
+        for (int t = 1; t <= 60; t++)
+            tutta.Remember(Fact(t, $"al turno {t} è successo qualcosa di molto rilevante", FactKind.Scoperta, 0.9f));
+        Check(tutta.NeedsFold(60, 500) == false,
+            "una memoria senza niente di piegabile non chiede di essere compattata");
+
+        // Le finestre valgono anche per chi entra in scena dopo che sono state dichiarate.
+        var book = new MemoryBook();
+        book.ProtectWindow(7, 9, "omicidio di Sayaka");
+        Check(book.For("arrivata-dopo").CriticalWindows.Count == 1,
+            "una memoria creata dopo la dichiarazione eredita la finestra critica");
     }
 
     private static void CheckDistribution()

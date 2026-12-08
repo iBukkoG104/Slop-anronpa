@@ -59,9 +59,16 @@ public sealed record MemoryFact
     /// <summary>Vero se lo sanno tutti: gli annunci, i cadaveri scoperti in pubblico.</summary>
     public bool Public { get; init; }
 
-    /// <summary>Come finisce nel prompt.</summary>
-    public string Render() =>
-        RoomId.Length > 0 ? $"[T{Turn}] {Text} ({RoomId})" : $"[T{Turn}] {Text}";
+    /// <summary>
+    /// Come finisce nel prompt.
+    ///
+    /// <para><see cref="RoomId"/> e <see cref="FloorId"/> <b>non</b> compaiono: sono id per
+    /// il codice — che li usa per gli alibi e per la geometria — e un id in un prompt è
+    /// rumore quando non è peggio, perché le stanze degli studenti si chiamano
+    /// <c>stanza-dr-thh-makoto</c>. Il luogo sta dentro <see cref="Text"/>, scritto col suo
+    /// nome da chi crea il fatto: «hai visto Kyoko in biblioteca».</para>
+    /// </summary>
+    public string Render() => $"[T{Turn}] {Text}";
 }
 
 /// <summary>
@@ -91,9 +98,37 @@ public static class TokenBudget
     /// <summary>Lo spazio che la memoria può occupare in una richiesta a Rizzo.</summary>
     public const int RizzoMemoryBudget = RizzoContext - RizzoHeadroom;
 
+    /// <summary>
+    /// Lo spazio per la memoria nel prompt verso il modello cloud. Piu' largo di quello di
+    /// Rizzo perché i contesti cloud sono enormi, ma non illimitato: oltre un certo punto il
+    /// passato remoto affoga il presente e il personaggio smette di reagire a cosa gli
+    /// succede adesso.
+    /// </summary>
+    public const int CloudMemoryBudget = 1500;
+
+    /// <summary>
+    /// Tetto duro sulla sinossi, applicato <b>quando viene immagazzinata</b>.
+    ///
+    /// <para>Serve perché da oggi la sinossi può arrivare dal modello, e un modello a cui si
+    /// chiedono tre righe può rispondere con tre pagine. Senza un tetto allo stoccaggio la
+    /// garanzia sul contesto si reggerebbe solo sul taglio in lettura, cioè su chi chiama.
+    /// È quanto <c>Render</c> concede alla sinossi col budget di Rizzo, cioè il piu' largo
+    /// dei due usi: col budget cloud, piu' stretto, viene accorciata ancora in lettura.</para>
+    /// </summary>
+    public const int SynopsisMaxTokens = RizzoMemoryBudget / 2;
+
     public static int Estimate(string text) =>
         text.Length == 0 ? 0 : (int)Math.Ceiling(text.Length / CharsPerToken);
 }
+
+/// <summary>
+/// Un intervallo di turni che il programma madre dichiara critico: l'intorno di un
+/// omicidio. Serve a sapere cosa non si puo' riscrivere.
+/// </summary>
+/// <param name="FromTurn">Primo turno compreso.</param>
+/// <param name="ToTurn">Ultimo turno compreso.</param>
+/// <param name="Reason">Perché, per i log: «omicidio di Sayaka».</param>
+public sealed record CriticalWindow(int FromTurn, int ToTurn, string Reason = "");
 
 /// <summary>
 /// La memoria di un personaggio, su due livelli.
@@ -123,7 +158,44 @@ public sealed class CharacterMemory
     /// <summary>Fino a che turno arriva la sinossi. I fatti fino a qui sono già riassunti.</summary>
     public int SynopsisThroughTurn { get; private set; }
 
+    private readonly List<CriticalWindow> _windows = new();
+
+    /// <summary>
+    /// Le finestre di turni dichiarate critiche dal programma madre: di solito l'intorno di
+    /// un omicidio. I fatti che ci cadono dentro <b>non si piegano mai</b>.
+    /// </summary>
+    public IReadOnlyList<CriticalWindow> CriticalWindows => _windows;
+
     public CharacterMemory(string characterId) => CharacterId = characterId;
+
+    /// <summary>
+    /// Dichiara critica una finestra di turni: da qui in poi i fatti che ci cadono dentro
+    /// restano letterali, qualunque compattamento passi.
+    ///
+    /// <para>È la meta' esatta della memoria ibrida. Il resto del passato lo puo' riscrivere
+    /// il modello, con tutti i ricordi storti che ne vengono; questi no, perché sono la
+    /// materia su cui si decide un processo. Un alibi del turno 12 letto al turno 30 deve
+    /// esistere ancora come «turno 12, biblioteca, Makoto e Kyoko»: se a quel punto vive solo
+    /// dentro una sinossi in prosa, il processo si gioca su un ricordo che nessuno puo'
+    /// ispezionare.</para>
+    /// </summary>
+    public void Protect(int fromTurn, int toTurn, string reason = "")
+    {
+        if (toTurn < fromTurn) (fromTurn, toTurn) = (toTurn, fromTurn);
+
+        // Due finestre identiche non si sommano: l'omicidio scoperto due volte è lo stesso.
+        if (_windows.Any(w => w.FromTurn == fromTurn && w.ToTurn == toTurn)) return;
+
+        _windows.Add(new CriticalWindow(fromTurn, toTurn, reason));
+    }
+
+    /// <summary>
+    /// Vero se questo fatto non puo' essere piegato: una morte, oppure un fatto dentro una
+    /// finestra critica.
+    /// </summary>
+    public bool IsPinned(MemoryFact fact) =>
+        fact.Kind == FactKind.Morte
+        || _windows.Any(w => fact.Turn >= w.FromTurn && fact.Turn <= w.ToTurn);
 
     /// <summary>Aggiunge un fatto. I duplicati esatti nello stesso turno vengono ignorati.</summary>
     public void Remember(MemoryFact fact)
@@ -156,7 +228,7 @@ public sealed class CharacterMemory
     /// piu' recente al piu' vecchio, perché il presente pesa piu' del passato; a parità di
     /// turno vince il peso. Ciò che non entra viene lasciato fuori, non troncato a metà.</para>
     /// </summary>
-    public string Render(int tokenBudget)
+    public string Render(int tokenBudget, bool pinnedFirst = false)
     {
         if (tokenBudget <= 0) return "";
 
@@ -182,9 +254,17 @@ public sealed class CharacterMemory
         const string intestazione = "Fatti recenti:\n";
         int costoIntestazione = TokenBudget.Estimate(intestazione);
 
-        foreach (var f in _facts
-                     .OrderByDescending(f => f.Turn)
-                     .ThenByDescending(f => f.Weight))
+        // Di norma vince il presente. Con pinnedFirst vincono prima i fatti protetti: serve
+        // in investigazione e al processo, dove un incontro di dieci turni fa conta piu' di
+        // un corridoio attraversato adesso.
+        var ordinati = pinnedFirst
+            ? _facts.OrderByDescending(IsPinned)
+                    .ThenByDescending(f => f.Turn)
+                    .ThenByDescending(f => f.Weight)
+            : _facts.OrderByDescending(f => f.Turn)
+                    .ThenByDescending(f => f.Weight);
+
+        foreach (var f in ordinati)
         {
             string riga = f.Render() + "\n";
             int costo = TokenBudget.Estimate(riga);
@@ -217,26 +297,71 @@ public sealed class CharacterMemory
     /// poi passa il risultato ad <see cref="ApplySynopsis"/>.
     /// </summary>
     public IReadOnlyList<MemoryFact> Foldable(int currentTurn, int keepRecentTurns = 5) =>
-        _facts.Where(f => f.Turn < currentTurn - keepRecentTurns).ToList();
+        _facts.Where(f => f.Turn < currentTurn - keepRecentTurns && !IsPinned(f)).ToList();
 
     /// <summary>
     /// Vero se conviene compattare: la memoria resa supera la soglia, oppure ci sono troppi
     /// fatti vecchi in giro.
     /// </summary>
-    public bool NeedsFold(int currentTurn, int tokenBudget, int keepRecentTurns = 5) =>
-        EstimateFull() > tokenBudget || Foldable(currentTurn, keepRecentTurns).Count > 40;
+    /// <para>La prima condizione è che ci sia davvero qualcosa da piegare. Senza di essa una
+    /// memoria fatta quasi tutta di fatti protetti resterebbe sopra soglia per sempre, e chi
+    /// chiama chiederebbe al modello una sinossi a ogni turno per poi non piegare nulla.</para>
+    public bool NeedsFold(int currentTurn, int tokenBudget, int keepRecentTurns = 5)
+    {
+        var piegabili = Foldable(currentTurn, keepRecentTurns);
+        return piegabili.Count > 0
+               && (EstimateFull() > tokenBudget || piegabili.Count > 40);
+    }
 
     /// <summary>
-    /// Sostituisce i fatti riassunti con la nuova sinossi. I fatti piegati spariscono, ma
-    /// <b>le morti restano sempre</b>: un cadavere è un fatto a cui si torna per tutta la
-    /// partita, e perderne il turno esatto rovinerebbe ogni processo successivo.
+    /// Sostituisce i fatti riassunti con la nuova sinossi. I fatti piegati spariscono, tranne
+    /// quelli protetti da <see cref="IsPinned"/>: le morti e tutto ciò che cade in una
+    /// finestra critica.
+    ///
+    /// <para>Il testo viene <b>sempre</b> riportato entro
+    /// <see cref="TokenBudget.SynopsisMaxTokens"/>, perché può arrivare dal modello e un
+    /// modello non rispetta un tetto che gli si chiede a parole. Così la garanzia sul
+    /// contesto non dipende da chi scrive la prosa.</para>
     /// </summary>
-    public void ApplySynopsis(string synopsis, int throughTurn)
+    /// <returns>
+    /// Falso se la sinossi è inutilizzabile — vuota, o cosi' breve da non poter riassumere
+    /// niente. In quel caso <b>non viene applicata</b> e la memoria resta intatta: chi chiama
+    /// ripiega su <see cref="FoldWithoutModel"/> invece di perdere il passato.
+    /// </returns>
+    public bool ApplySynopsis(string synopsis, int throughTurn)
     {
-        Synopsis = synopsis.Trim();
+        string testo = synopsis.Trim();
+
+        // Due righe non sono un riassunto di venti turni: è un modello che ha risposto «ok»,
+        // o un campo rimasto vuoto. Perdere il passato per una risposta cosi' sarebbe il
+        // danno peggiore fra quelli possibili.
+        if (TokenBudget.Estimate(testo) < 8) return false;
+
+        Synopsis = Fit(testo, TokenBudget.SynopsisMaxTokens);
         SynopsisThroughTurn = throughTurn;
 
-        _facts.RemoveAll(f => f.Turn <= throughTurn && f.Kind != FactKind.Morte);
+        _facts.RemoveAll(f => f.Turn <= throughTurn && !IsPinned(f));
+        return true;
+    }
+
+    /// <summary>
+    /// Piega il passato con la prosa del modello, e <b>ripiega sulla madre se quella prosa
+    /// non è utilizzabile</b>. È la via ibrida: il modello riscrive il passato soggettivo,
+    /// con i ricordi storti che ne vengono, ma un turno non si perde mai per una risposta
+    /// mancante.
+    /// </summary>
+    /// <param name="synopsis">La prosa arrivata dal modello. Può essere vuota.</param>
+    /// <returns>Vero se ha vinto la prosa del modello, falso se è intervenuto il ripiego.</returns>
+    public bool FoldWithModel(
+        string synopsis, int currentTurn, int keepRecentTurns = 5, int tokenBudget = 0)
+    {
+        var vecchi = Foldable(currentTurn, keepRecentTurns);
+        if (vecchi.Count == 0) return false;
+
+        if (ApplySynopsis(synopsis, vecchi.Max(f => f.Turn))) return true;
+
+        FoldWithoutModel(currentTurn, keepRecentTurns, tokenBudget);
+        return false;
     }
 
     /// <summary>
@@ -310,6 +435,12 @@ public sealed class CharacterMemory
         if (dimenticati > 0)
             sb.Append($"- (altri {dimenticati} dettagli minori ormai sfumati)\n");
 
+        // Se di quei turni non è rimasto nulla di dicibile — erano tutti spostamenti — va
+        // detto comunque. Una sinossi troppo breve verrebbe rifiutata come inutilizzabile e
+        // il ripiego non piegherebbe niente, lasciando la memoria sopra soglia per sempre.
+        if (incontri.Count == 0 && tenuti == 0 && dimenticati == 0)
+            sb.Append("- sei andato avanti e indietro, senza che accadesse niente di notevole\n");
+
         ApplySynopsis(sb.ToString(), aTurno);
     }
 
@@ -343,11 +474,20 @@ public sealed class CharacterMemory
 public sealed class MemoryBook
 {
     private readonly Dictionary<string, CharacterMemory> _memories = new();
+    private readonly List<CriticalWindow> _windows = new();
 
     public CharacterMemory For(string characterId)
     {
         if (!_memories.TryGetValue(characterId, out var m))
+        {
             _memories[characterId] = m = new CharacterMemory(characterId);
+
+            // Le finestre critiche valgono anche per chi entra dopo che sono state
+            // dichiarate: la memoria si crea pigramente al primo fatto, e un personaggio
+            // che al momento dell'omicidio non ricordava ancora niente non deve per questo
+            // ritrovarsi col passato riscrivibile.
+            foreach (var w in _windows) m.Protect(w.FromTurn, w.ToTurn, w.Reason);
+        }
         return m;
     }
 
@@ -372,6 +512,20 @@ public sealed class MemoryBook
     {
         var pubblico = fact with { Public = true };
         foreach (string id in everyoneIds) For(id).Remember(pubblico);
+    }
+
+    /// <summary>
+    /// Dichiara critica una finestra di turni <b>per tutti</b>: è la chiamata che il
+    /// programma madre fa quando viene scoperto un cadavere. Da quel momento ciò che
+    /// ciascuno ricorda di quei turni non viene piu' riscritto da nessuno.
+    /// </summary>
+    public void ProtectWindow(int fromTurn, int toTurn, string reason = "")
+    {
+        if (toTurn < fromTurn) (fromTurn, toTurn) = (toTurn, fromTurn);
+        if (!_windows.Any(w => w.FromTurn == fromTurn && w.ToTurn == toTurn))
+            _windows.Add(new CriticalWindow(fromTurn, toTurn, reason));
+
+        foreach (var m in _memories.Values) m.Protect(fromTurn, toTurn, reason);
     }
 
     /// <summary>
