@@ -32,6 +32,7 @@ public static class MemoryChecks
         CheckPriority();
         CheckFold();
         CheckPinned();
+        CheckRegole();
         CheckDistribution();
         CheckTokenEstimate();
 
@@ -187,6 +188,31 @@ public static class MemoryChecks
     /// riscritto da nessuno, nemmeno dal modello. È la condizione perché un alibi di dieci
     /// turni fa sia ancora ispezionabile al processo.
     /// </summary>
+    /// <summary>
+    /// Le regole dette da Monokuma non si dimenticano <b>mai</b>. Non è un vezzo: sono il
+    /// movente. Un personaggio che ha scordato che da lì si esce uccidendo non ucciderà
+    /// mai, e la partita si ferma da sola senza che nessun errore si veda.
+    /// </summary>
+    private static void CheckRegole()
+    {
+        var m = new CharacterMemory("makoto");
+        m.Remember(Monokuma.OpeningFact());
+
+        // Venti turni di niente, e poi si compatta: il resto può andarsene, le regole no.
+        for (int t = 1; t <= 20; t++) m.Remember(Fact(t, $"fatto del turno {t}"));
+
+        Check(m.IsPinned(Monokuma.OpeningFact()), "il discorso di Monokuma è protetto");
+        Check(!m.Foldable(21, 5).Any(f => f.Kind == FactKind.Regola),
+            "e il compattamento non lo mette fra le cose piegabili");
+
+        m.FoldWithModel("Sono passati dei giorni e non è successo granché.", 21);
+
+        Check(m.Facts.Any(f => f.Kind == FactKind.Regola),
+            "dopo il compattamento le regole ci sono ancora");
+        Check(m.Render(4000).Contains("Monokuma"),
+            "e restano scritte nel prompt del personaggio");
+    }
+
     private static void CheckPinned()
     {
         var m = new CharacterMemory("makoto");

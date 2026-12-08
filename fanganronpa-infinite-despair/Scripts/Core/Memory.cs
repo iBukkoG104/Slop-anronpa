@@ -16,6 +16,12 @@ public enum FactKind
     Scoperta,
     /// <summary>Qualcuno è morto.</summary>
     Morte,
+    /// <summary>
+    /// Le regole del gioco, dette da Monokuma. Non si dimenticano: senza di loro non
+    /// esiste il movente, e un personaggio che ha scordato perché dovrebbe uccidere non
+    /// ucciderà mai. Vedi <see cref="CharacterMemory.IsPinned"/>.
+    /// </summary>
+    Regola,
     /// <summary>Si è fatto un'idea su qualcuno, fondata o no.</summary>
     Sospetto,
     /// <summary>Si sono promessi qualcosa, o hanno stretto un patto.</summary>
@@ -194,7 +200,7 @@ public sealed class CharacterMemory
     /// finestra critica.
     /// </summary>
     public bool IsPinned(MemoryFact fact) =>
-        fact.Kind == FactKind.Morte
+        fact.Kind is FactKind.Morte or FactKind.Regola
         || _windows.Any(w => fact.Turn >= w.FromTurn && fact.Turn <= w.ToTurn);
 
     /// <summary>Aggiunge un fatto. I duplicati esatti nello stesso turno vengono ignorati.</summary>

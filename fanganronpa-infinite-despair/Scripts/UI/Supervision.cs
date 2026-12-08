@@ -30,6 +30,9 @@ public partial class Supervision : Control
 	private Label _phaseTag = null!, _statusDetail = null!;
 	private ProgressBar _statusBar = null!;
 
+	/// <summary>Il rosso con cui parla il preside. Non e' di nessun personaggio: e' suo.</summary>
+	private static readonly Color MonokumaColor = new("#ff4d6d");
+
 	/// <summary>L'ultimo avanzamento ricevuto, e quello già mostrato: vedi <see cref="OnTurnProgress"/>.</summary>
 	private volatile TurnProgress? _progress;
 	private TurnProgress? _progressShown;
@@ -79,9 +82,14 @@ public partial class Supervision : Control
 		_btnTurn = GetNode<Button>($"{bar}/TurnButton");
 		_btnTurn.Pressed += () => _ = RunTurnAsync();
 
-		_btnExploration.Pressed   += () => ChangePhase(Phase.Exploration);
-		_btnInvestigation.Pressed += () => ChangePhase(Phase.Investigation);
-		_btnConvergence.Pressed   += () => ChangePhase(Phase.Convergence);
+		// Le tre fasi non si scelgono piu' a mano: le decide la partita. Restano a video
+		// perche' dicono a che punto del ciclo siamo e cosa viene dopo, ma non si cliccano.
+		foreach (var b in new[] { _btnExploration, _btnInvestigation, _btnConvergence })
+		{
+			b.MouseFilter = MouseFilterEnum.Ignore;
+			b.FocusMode = FocusModeEnum.None;
+			b.ToggleMode = false;
+		}
 		GetNode<Button>($"{bar}/MenuButton").Pressed +=
 			() => GetTree().ChangeSceneToFile(MainMenuScene);
 
@@ -224,8 +232,11 @@ public partial class Supervision : Control
 
 		if (ultimo == null)
 		{
-			_thoughts.ShowPlaceholder(
-				"Nessun pensiero: i personaggi non stanno ancora decidendo da soli.");
+			// Prima che qualcuno pensi, a parlare e' il preside: e' il primo messaggio che
+			// ricevono tutti, ed e' gia' nella memoria di ciascuno (GameSession).
+			_thoughts.ShowAnnouncement(
+				Monokuma.DisplayName, Monokuma.Opening, Monokuma.PortraitPath,
+				MonokumaColor, _s.Participants.Select(x => x.Character).ToList());
 			return;
 		}
 

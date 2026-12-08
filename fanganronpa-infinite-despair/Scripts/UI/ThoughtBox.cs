@@ -53,16 +53,42 @@ public partial class ThoughtBox : PanelContainer
     }
 
     /// <summary>
+    /// Mostra una voce che non è di un partecipante: oggi solo Monokuma, che parla ma non
+    /// gioca — non ha una stanza, non pensa, non decide, quindi non ha un
+    /// <c>CharacterDefinition</c> e il ritratto si carica per conto suo.
+    /// </summary>
+    public void ShowAnnouncement(
+        string speaker, string text, string portraitPath, Color color,
+        IReadOnlyList<CharacterDefinition> cast)
+    {
+        ClearPortrait();
+
+        // Image.LoadFromFile, non ResourceLoader: i PNG dei personaggi non passano
+        // dall'importatore di Godot — chi li aggiunge li copia e basta — e ResourceLoader
+        // su un file non importato restituisce null, cioe' un riquadro senza faccia.
+        var img = Image.LoadFromFile(portraitPath);
+        var tex = img != null ? ImageTexture.CreateFromImage(img) : null;
+        if (tex != null)
+            _portraitSlot.AddChild(new TextureRect
+            {
+                Texture = tex,
+                CustomMinimumSize = new Vector2(PortraitSize, PortraitSize),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            });
+
+        _text.Text = $"[b][color={Hex(color)}]{Escape(speaker)}:[/color][/b]  "
+                   + Colorize(text, cast);
+        Visible = true;
+    }
+
+    /// <summary>
     /// Il riquadro quando non c'è ancora niente da mostrare. Resta visibile invece di
     /// sparire, perché un pannello che appare e scompare fa ballare la pianta sopra.
     /// </summary>
     public void ShowPlaceholder(string message)
     {
-        foreach (Node c in _portraitSlot.GetChildren())
-        {
-            _portraitSlot.RemoveChild(c);
-            c.QueueFree();
-        }
+        ClearPortrait();
 
         _text.Text = $"[color=#6c6c80]{Escape(message)}[/color]";
         Visible = true;
@@ -70,20 +96,27 @@ public partial class ThoughtBox : PanelContainer
 
     private void Fill(CharacterDefinition who, string thought, IReadOnlyList<CharacterDefinition> cast)
     {
-        // RemoveChild + QueueFree: QueueFree da solo libera a fine frame, e fino ad allora
-        // il contenitore avrebbe vecchio e nuovo ritratto insieme.
-        foreach (Node c in _portraitSlot.GetChildren())
-        {
-            _portraitSlot.RemoveChild(c);
-            c.QueueFree();
-        }
-
+        ClearPortrait();
         _portraitSlot.AddChild(Marker.Create(who, PortraitSize));
 
         string nome = Escape(who.DisplayName);
         string corpo = Colorize(thought, cast);
 
         _text.Text = $"[b][color={Hex(NameColor(who))}]{nome}:[/color][/b]  {corpo}";
+    }
+
+    /// <summary>
+    /// Svuota il posto del ritratto. <c>RemoveChild</c> <b>e</b> <c>QueueFree</c>: il
+    /// secondo da solo libera a fine frame, e fino ad allora il contenitore avrebbe il
+    /// vecchio e il nuovo ritratto insieme.
+    /// </summary>
+    private void ClearPortrait()
+    {
+        foreach (Node c in _portraitSlot.GetChildren())
+        {
+            _portraitSlot.RemoveChild(c);
+            c.QueueFree();
+        }
     }
 
     // ---------------------------------------------------------------- colore

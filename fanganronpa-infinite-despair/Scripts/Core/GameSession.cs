@@ -171,6 +171,10 @@ public partial class GameSession : Node
         {
             PackageLoader.EnsureMarker(def);
 
+            // Il primo messaggio che riceve chiunque: le regole. Entra nella memoria prima
+            // del turno 1, cosi' il primo pensiero di ciascuno le ha gia' sotto gli occhi.
+            Memory.For(def.Id).Remember(Monokuma.OpeningFact());
+
             string roomId = MapData.StudentRoomId(def);
             if (dorm?.Find(roomId) == null)
             {
