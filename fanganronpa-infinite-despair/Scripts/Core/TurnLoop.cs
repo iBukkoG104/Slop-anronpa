@@ -375,6 +375,17 @@ public sealed class TurnLoop
         // con B e B che parla con A sono lo stesso scambio visto dai due lati.
         var fatte = new HashSet<string>();
 
+        // Di battuta ne ha una sola per turno: se finisce in due conversazioni -- parla
+        // con uno mentre un altro parla con lui -- a video la ripeterebbe parola per
+        // parola, e sembrerebbe un disco rotto invece di una persona.
+        var dette = new HashSet<string>();
+
+        void Dice(Participant chi, Participant a_chi, string battuta)
+        {
+            if (battuta.Length == 0 || !dette.Add(chi.Character.Id)) return;
+            _s.RecordSpeech(chi.Character, a_chi.Character, battuta);
+        }
+
         foreach (var o in report.Outcomes.Where(o => o.Action == "parla" && o.TargetId.Length > 0))
         {
             if (!perId.TryGetValue(o.TargetId, out var altro)) continue;
@@ -388,11 +399,8 @@ public sealed class TurnLoop
             // shortcut: due battute affiancate invece di un dialogo; per farne uno vero
             // serve una chiamata al modello dopo le decisioni, e su una macchina sola
             // quella ricarica sfratta Rizzo dalla VRAM (vedi docs/03).
-            if (o.Line.Length > 0)
-                _s.RecordSpeech(o.Who.Character, altro.Who.Character, o.Line);
-
-            if (altro.Line.Length > 0)
-                _s.RecordSpeech(altro.Who.Character, o.Who.Character, altro.Line);
+            Dice(o.Who, altro.Who, o.Line);
+            Dice(altro.Who, o.Who, altro.Line);
         }
 
         // Gli incontri si registrano a movimento finito: è chi si ritrova nella stessa

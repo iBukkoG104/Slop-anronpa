@@ -527,6 +527,56 @@ public static class LoopChecks
             "chi era solo in una stanza non ha parlato con nessuno");
 
         s.QueueFree();
+
+        // Tre nella stessa stanza: A e B si parlano, C parla ad A. A è in due
+        // conversazioni ma di battuta ne ha una sola, e ripeterla parola per parola a
+        // due righe di distanza lo farebbe sembrare un disco rotto.
+        var t = NewSession(pkg);
+        var x = t.Participants[0];
+        var y = t.Participants[1];
+        var z = t.Participants[2];
+        foreach (var chi in new[] { x, y, z }) { chi.FloorId = MapData.StartFloor; chi.RoomId = "corrcamere"; }
+
+        var tre = new TurnLoop(t,
+            (m, ctx, ct) => Task.FromResult(new CharacterThought
+            {
+                CharacterId = ctx.Self.Id,
+                Pensiero = "Qualcosa non torna.",
+                Battuta = $"Parla {ctx.Self.ShortName}.",
+            }),
+            (state, qs, ct) =>
+            {
+                string nome = state["personaggio"]?["nome"]?.GetValue<string>() ?? "";
+                string bersaglio = nome == x.Character.DisplayName
+                    ? y.Character.Id          // A parla a B
+                    : x.Character.Id;         // B e C parlano ad A
+
+                var risposte = new Dictionary<string, RizzoAnswer>
+                {
+                    ["azione"] = Answer("azione", "parla"),
+                };
+
+                // Solo alle domande davvero poste: a chi è solo in camera la domanda sul
+                // bersaglio non gliela fa nessuno, e rispondere lo stesso gli darebbe un
+                // interlocutore che non è nella stanza.
+                if (qs.Any(q => q.Id == "bersaglio_sociale"))
+                    risposte["bersaglio_sociale"] = Answer("bersaglio_sociale", bersaglio);
+
+                if (qs.Any(q => q.Id == "argomento"))
+                    risposte["argomento"] = Answer("argomento", "sospetti");
+
+                return Task.FromResult(new RizzoDecisions { Answers = risposte });
+            }, new Random(43));
+
+        int eran = t.ThoughtLog.Count;
+        tre.RunTurnAsync().GetAwaiter().GetResult();
+        var righe = t.ThoughtLog.Skip(eran).Where(v => v.Spoken).ToList();
+
+        Check(righe.Count == 3, "tre che si parlano danno tre righe, non quattro");
+        Check(righe.Select(v => v.Who).Distinct().Count() == righe.Count,
+            "e nessuno ripete la propria battuta due volte nello stesso turno");
+
+        t.QueueFree();
     }
 
     // ------------------------------------------------------- fra uno stadio e l'altro

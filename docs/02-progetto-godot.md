@@ -689,6 +689,11 @@ due battute che ciascuno aveva in bocca, affiancate; nessuno dei due ha sentito 
 di parlare. Per un dialogo vero serve una seconda chiamata al modello dopo le decisioni, e
 quella la si potrà fare quando le due inferenze non si contenderanno la stessa scheda.
 
+**Una battuta per turno a testa.** Chi parla con uno mentre un altro parla con lui finisce
+in due conversazioni, ma di battuta ne ha scritta una sola: a video la ripeterebbe parola per
+parola a due righe di distanza, e sembrerebbe un disco rotto invece di una persona. La
+seconda conversazione mostra allora solo la riga dell'altro.
+
 Le parole dell'altro restano nella memoria di ciascuno (`FactKind.Conversazione`, troncate a
 180 caratteri perché la memoria entra nel prompt con un budget fisso): una conversazione che
 non lascia niente non cambia i sospetti di nessuno. Tutto in `LoopChecks.CheckBattute` e
@@ -711,11 +716,22 @@ Rizzo ha un bias documentato verso l'inazione: su tre run di prova, 29 azioni su
 - Il prompt chiede esplicitamente di muoversi quando non c'è una ragione per restare, e
   `resta` nel vocabolario è descritto per quello che è: il ripiego di chi non ha idee.
 
-Quanto basti si vede solo correndo: le leve sono nel prompt e nelle opzioni, non in una
-formula che si possa provare a tavolino. Prima misura, turno 1 con 15 personaggi ciascuno
-nella propria camera: 0 spostamenti, 5 `resta`, 7 `appostati`, 3 `perquisisci`. Al turno 1
-nessuna leva ha ancora morso — il contatore parte da zero — ed è dal terzo che le opzioni
-ferme spariscono.
+Quanto basti si vede solo correndo. Misurato su una partita da 15, ciascuno nella propria
+camera:
+
+| Turno | si muovono | parlano | fermi |
+|-------|-----------|---------|-------|
+| 1 | 1 | 0 | 14 |
+| 2 | 1 | 0 | 14 |
+| 3 | **15** | 0 | 0 |
+| 4 | — | **6** (3 scambi) | — |
+
+Al turno 1 e 2 non morde niente: il contatore parte da zero e le opzioni ferme sono ancora
+tutte sul tavolo. Al terzo spariscono e si muovono tutti. **Si muovono tutti insieme**, ed è
+un artefatto della partenza simmetrica — quindici persone identicamente ferme da due turni —
+che si scioglie da sé al turno dopo, quando dal corridoio le uscite sono tante e qualcuno si
+ferma a parlare. Se un giorno desse fastidio, la cura è una soglia leggermente diversa per
+personaggio, non una leva in più.
 
 ### Monokuma, e gli annunci a tutti
 
