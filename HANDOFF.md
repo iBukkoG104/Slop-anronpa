@@ -380,10 +380,12 @@ e lo aggiunge dove è interessante — i rapporti, le impressioni — non dove r
 
 ## 10. Stato non committato
 
-Al momento della scrittura l'autrice ha modifiche in corso su
-`Scenes/MainMenu.tscn` e `UI/Theme.tres`: sono Godot che ri-serializza i file dopo averli
-aperti nell'editor (aggiunge `uid`, riordina le sub-resource, elimina i commenti `;`).
-**Non sovrascriverle.**
+Niente di aperto nel codice: l'ultimo commit (`feat(loop)`) chiude il punto 5.
 
-C'è anche un file spurio in radice, `claude --resume <uuid>`, creato da un comando sfuggito:
-è gitignorato, si può cancellare.
+Resta un solo file non tracciato, **`docs/mappa.md.bak`**: è la copia di `docs/mappa.md`
+di prima della riscrittura della planimetria. Non è stata cancellata perché la decisione è
+dell'autrice — o si butta, o il suo contenuto va rifuso in `docs/mappa.md`.
+
+Quando l'autrice apre l'editor, Godot ri-serializza i `.tscn` e i `.tres` che tocca
+(aggiunge `uid`, riordina le sub-resource, elimina i commenti `;`): quelle modifiche sono
+sue, **non sovrascriverle**.
