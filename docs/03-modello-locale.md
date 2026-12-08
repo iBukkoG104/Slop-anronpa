@@ -43,15 +43,28 @@ OpenAI, e per questo esiste il Modelfile.
 
 ## Quanto costa un turno
 
-Con 16 personaggi, Capitolo 1, turno 1:
+Tre turni veri, 16 personaggi di Trigger Happy Havoc, Capitolo 1:
 
-- **27,5 s di pensieri** — 16 richieste in parallelo, ma Ollama ha uno slot solo e le
-  serializza comunque: ~1,7 s a testa.
-- **112,3 s di decisioni** — Rizzo, in serie, ~7 s a personaggio.
+| turno | pensieri | decisioni |
+| --- | --- | --- |
+| 1 | 27,5 s | 112,3 s |
+| 2 | 36,8 s | 121,6 s |
+| 3 | 36,6 s | 129,6 s |
 
-Le due fasi insieme fanno **~2,5 minuti a turno**. Il collo di bottiglia è Rizzo, non il
-modello narrativo.
+Cioè **~2,5 minuti a turno**, di cui tre quarti sono Rizzo. I pensieri crescono col turno
+perché cresce la memoria nel prompt; le decisioni crescono perché cresce lo stato.
 
-Se le due inferenze girano insieme si contendono la VRAM e rallentano tutte e due. Per ora
-si convive; se dovesse dare fastidio, la strada è scaricare il modello narrativo fra una
-fase e l'altra (`ollama stop`), che costa ~2 s di ricarica al turno dopo.
+## La scheda è una sola, e i due modelli se la contendono
+
+Il guaio da conoscere su questa macchina: quando Ollama prende i suoi 3,4 GiB, **i pesi di
+Rizzo vengono sfrattati dalla VRAM** e finiscono nella RAM di sistema. Si vede con
+`rocm-smi`: la scheda scende al 16% mentre Rizzo sta lavorando. Una decisione passa da meno
+di un secondo a 7–20 s, e **non torna indietro da sola**: una volta sfrattato, Rizzo resta
+lento finché non lo si riavvia.
+
+Per questo il loop, finiti i pensieri e prima delle decisioni, chiede al server locale di
+restituire la memoria (`LlmProvider.ReleaseAsync` → `keep_alive: 0` su Ollama). Costa ~2 s
+di ricarica al turno dopo e vale un ordine di grandezza sulle decisioni.
+
+Se Rizzo è già stato sfrattato in una sessione precedente, va **riavviato** per tornare
+veloce: il gioco può prevenire lo sfratto, non annullarlo.

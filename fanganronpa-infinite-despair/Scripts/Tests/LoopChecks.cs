@@ -47,6 +47,7 @@ public static class LoopChecks
         CheckStillTurns(pkg);
         CheckRizzoBudget(pkg);
         CheckOptionIds(pkg);
+        CheckAfterThoughts(pkg);
 
         GD.Print(_failures == 0 ? "   loop: tutto ok" : $"   loop: {_failures} problemi");
         return _failures;
@@ -348,6 +349,68 @@ public static class LoopChecks
         Check(!opzioni.Contains("uccidi"), "«uccidi» non è mai un'opzione offerta a Rizzo");
 
         s.QueueFree();
+    }
+
+    // ------------------------------------------------------- fra uno stadio e l'altro
+
+    /// <summary>
+    /// <c>AfterThoughts</c> deve scattare <b>una volta sola e nel mezzo</b>: dopo che tutti
+    /// hanno pensato, prima che qualcuno decida. Serve a restituire la scheda grafica a
+    /// Rizzo, e restituirla troppo presto o troppo tardi non serve a niente.
+    /// </summary>
+    private static void CheckAfterThoughts(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+        int chiamate = 0, pensieriAllora = -1, decisioniAllora = -1;
+        int pensieri = 0, decisioni = 0;
+
+        var loop = new TurnLoop(s,
+            (m, ctx, ct) =>
+            {
+                Interlocked.Increment(ref pensieri);
+                return Task.FromResult(new CharacterThought { Pensiero = "Vado avanti." });
+            },
+            (state, qs, ct) =>
+            {
+                decisioni++;
+                return Task.FromResult(new RizzoDecisions
+                {
+                    Answers = new Dictionary<string, RizzoAnswer> { ["azione"] = Answer("azione", "resta") },
+                });
+            },
+            new Random(21))
+        {
+            AfterThoughts = ct =>
+            {
+                chiamate++;
+                pensieriAllora = pensieri;
+                decisioniAllora = decisioni;
+                return Task.CompletedTask;
+            },
+        };
+
+        loop.RunTurnAsync().GetAwaiter().GetResult();
+
+        Check(chiamate == 1, $"fra i due stadi si passa una volta sola (invece di {chiamate})");
+        Check(pensieriAllora == s.Participants.Count, "e ci si passa quando tutti hanno pensato");
+        Check(decisioniAllora == 0, "ma prima che qualcuno abbia deciso");
+
+        // Un guasto qui non deve far saltare il turno: al peggio il turno dopo è lento.
+        var s2 = NewSession(pkg);
+        var fragile = new TurnLoop(s2, Thinker(), Decider(_ => new() { ["azione"] = "resta" }), new Random(22))
+        {
+            AfterThoughts = ct => throw new InvalidOperationException("il server non risponde"),
+        };
+
+        var report = fragile.RunTurnAsync().GetAwaiter().GetResult();
+
+        Check(report.Outcomes.Count == s2.Participants.Count,
+            "se non si riesce a scaricare il modello, il turno si fa lo stesso");
+        Check(report.Problems.Any(p => p.Contains("non si è scaricato")),
+            "ma il problema viene detto");
+
+        s.QueueFree();
+        s2.QueueFree();
     }
 
     // ---------------------------------------------------------------- id delle opzioni

@@ -146,10 +146,22 @@ public sealed class TurnLoop
         Task<RizzoDecisions> Decide(JsonObject state, IReadOnlyList<RizzoQuestion> qs, CancellationToken ct)
             => rizzo.AskAsync(state, qs, ct);
 
-        return new TurnLoop(session, Think, Decide, rng);
+        return new TurnLoop(session, Think, Decide, rng)
+        {
+            // Finiti i pensieri, il modello narrativo restituisce la scheda a Rizzo.
+            AfterThoughts = ct => cloud.ReleaseAsync(AppSettings.CurrentModel, ct),
+        };
     }
 
     // ---------------------------------------------------------------- il turno
+
+    /// <summary>
+    /// Cosa fare quando i pensieri sono scritti e prima che Rizzo cominci. Serve a chi gira
+    /// su una macchina sola: le due inferenze si contendono la stessa scheda, e tenerle
+    /// insieme in memoria costa a Rizzo un ordine di grandezza (vedi
+    /// <c>LlmProvider.ReleaseAsync</c>). Nullo = non si fa niente.
+    /// </summary>
+    public Func<CancellationToken, Task>? AfterThoughts { get; init; }
 
     public async Task<TurnReport> RunTurnAsync(
         IProgress<TurnProgress>? progress = null, CancellationToken ct = default)
@@ -203,6 +215,15 @@ public sealed class TurnLoop
 
         foreach (var o in report.Outcomes.Where(o => o.Thought.Length > 0))
             _s.RecordThought(o.Who.Character, o.Thought);
+
+        // Fra uno stadio e l'altro: chi gira in locale restituisce la scheda a Rizzo.
+        // Non deve mai far fallire il turno, quindi un guasto qui si ignora.
+        if (AfterThoughts != null)
+        {
+            try { await AfterThoughts(ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception e) { report.Problems.Add($"il modello non si è scaricato: {e.Message}"); }
+        }
 
         // ---- 2. le decisioni, in serie ----
         inizio = DateTime.UtcNow;

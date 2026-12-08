@@ -46,6 +46,19 @@ public abstract class LlmProvider : IDisposable
     /// <summary>Tetto all'attesa, perché il backoff esponenziale non diventi eterno.</summary>
     public TimeSpan MaxRetryDelay { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Chiede al server di <b>lasciare la memoria</b> del modello. Di base non fa niente:
+    /// a un servizio remoto non interessa, e nessuno deve dipendere dall'effetto.
+    ///
+    /// <para>Serve su una macchina sola, dove il modello narrativo e Rizzo-Flow si
+    /// contendono la stessa scheda. Misurato qui: con 3,4 GiB presi da Ollama, i pesi di
+    /// Rizzo vengono <b>sfrattati</b> dalla VRAM e finiscono nella RAM di sistema; una
+    /// decisione passa da meno di un secondo a 7–20 s, e non torna indietro da sola —
+    /// Rizzo va riavviato. Meglio restituire la memoria appena i pensieri sono scritti.</para>
+    /// </summary>
+    public virtual Task ReleaseAsync(string model, CancellationToken ct = default) =>
+        Task.CompletedTask;
+
     protected LlmProvider(LlmProviderConfig config, string? apiKey = null, HttpClient? http = null)
     {
         Config = config;

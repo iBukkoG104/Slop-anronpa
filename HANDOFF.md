@@ -343,9 +343,13 @@ e lo aggiunge dove è interessante — i rapporti, le impressioni — non dove r
 - Il provider ripiega su `reasoning` quando `content` è vuoto, ma **solo se la risposta è
   finita**: se si è fermata per esaurimento token è un guasto dichiarato, non un pensiero.
   Spacciare il ragionamento per monologo è peggio di un errore, perché sembra funzionare.
-- **Tempi misurati** su questa macchina (RX 6650 XT, Rizzo già in VRAM): ~47 s per 6
-  pensieri con `lfm3`, cioè ~8 s a personaggio. Le richieste sono parallele ma Ollama le
-  serializza comunque.
+- **Tempi misurati** su questa macchina (RX 6650 XT) con 16 personaggi: ~2,5 minuti a
+  turno, di cui tre quarti sono Rizzo. Le richieste al modello sono parallele ma Ollama ha
+  uno slot solo e le serializza comunque.
+- **I due modelli si contendono la scheda.** Quando Ollama carica i suoi 3,4 GiB, i pesi di
+  Rizzo vengono **sfrattati** dalla VRAM: una decisione passa da meno di un secondo a 7–20 s
+  e non torna indietro da sola — Rizzo va riavviato. Il loop lo previene restituendo la
+  memoria fra i pensieri e le decisioni (`LlmProvider.ReleaseAsync`).
 
 **Godot**
 

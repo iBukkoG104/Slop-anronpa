@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -58,6 +59,36 @@ public class OpenAiCompatibleProvider : LlmProvider
             body["reasoning_effort"] = reasoningEffort;
 
         return body;
+    }
+
+    /// <summary>
+    /// Su Ollama, scarica il modello dalla VRAM: <c>keep_alive: 0</c> su <c>/api/generate</c>.
+    /// Non è l'API compatibile OpenAI — quella non ha modo di dirlo — quindi vale solo per
+    /// Ollama, e l'indirizzo si ricava togliendo il <c>/v1</c> finale.
+    ///
+    /// <para>Un guasto qui non è un guasto del turno: al peggio il modello resta caricato
+    /// e il turno dopo è lento. Si tace e si va avanti.</para>
+    /// </summary>
+    public override async Task ReleaseAsync(string model, CancellationToken ct = default)
+    {
+        if (Config.Id != LlmProviderId.Ollama || model.Length == 0) return;
+
+        string radice = Config.BaseUrl.EndsWith("/v1", StringComparison.Ordinal)
+            ? Config.BaseUrl[..^3]
+            : Config.BaseUrl;
+
+        var corpo = new JsonObject { ["model"] = model, ["keep_alive"] = 0 };
+
+        try
+        {
+            using var msg = new HttpRequestMessage(HttpMethod.Post, $"{radice}/api/generate")
+            {
+                Content = new StringContent(corpo.ToJsonString(), Encoding.UTF8, "application/json"),
+            };
+            using var _ = await Http.SendAsync(msg, ct).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) { }
+        catch (TaskCanceledException) { }
     }
 
     protected override (string, int, int, string?) ParseBody(string json) => ParseBodyFor(json);
