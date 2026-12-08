@@ -29,6 +29,7 @@ public partial class Supervision : Control
 	private PanelContainer _status = null!;
 	private VBoxContainer _schoolTower = null!, _dormTower = null!, _planRows = null!, _rosterRows = null!;
 	private Label _planName = null!, _planCount = null!, _packageName = null!;
+	private ThoughtBox _thoughts = null!;
 	private Button _btnExploration = null!, _btnInvestigation = null!, _btnConvergence = null!;
 
 	public override void _Ready()
@@ -69,9 +70,14 @@ public partial class Supervision : Control
 		const string body = "Margin/Page/Body";
 		_schoolTower = GetNode<VBoxContainer>($"{body}/BuildingPanel/Column/Towers/SchoolTower");
 		_dormTower   = GetNode<VBoxContainer>($"{body}/BuildingPanel/Column/Towers/DormWrap/DormTower");
-		_planName    = GetNode<Label>($"{body}/PlanPanel/Scroll/Column/Head/FloorName");
-		_planCount   = GetNode<Label>($"{body}/PlanPanel/Scroll/Column/Head/Count");
-		_planRows    = GetNode<VBoxContainer>($"{body}/PlanPanel/Scroll/Column/Rows");
+		_planName    = GetNode<Label>($"{body}/PlanPanel/Stack/Scroll/Column/Head/FloorName");
+		_planCount   = GetNode<Label>($"{body}/PlanPanel/Stack/Scroll/Column/Head/Count");
+		_planRows    = GetNode<VBoxContainer>($"{body}/PlanPanel/Stack/Scroll/Column/Rows");
+
+		// La finestra dei pensieri sta sotto la pianta, fuori dallo Scroll: deve restare
+		// ferma mentre si scorre il piano, altrimenti sparisce proprio quando serve.
+		_thoughts = ThoughtBox.Create();
+		GetNode<VBoxContainer>($"{body}/PlanPanel/Stack").AddChild(_thoughts);
 		_packageName = GetNode<Label>($"{body}/RosterPanel/Scroll/Column/PackageName");
 		_rosterRows  = GetNode<VBoxContainer>($"{body}/RosterPanel/Scroll/Column/Rows");
 
@@ -92,6 +98,26 @@ public partial class Supervision : Control
 		RefreshBuilding();
 		RefreshPlan();
 		RefreshRoster();
+		RefreshThought();
+	}
+
+	/// <summary>
+	/// Mostra l'ultimo pensiero prodotto dalla simulazione. Finché il loop dei turni non
+	/// esiste, il riquadro dice che non c'è niente da mostrare invece di restare vuoto.
+	/// </summary>
+	private void RefreshThought()
+	{
+		var ultimo = _s.LastThought;
+
+		if (ultimo == null)
+		{
+			_thoughts.ShowPlaceholder(
+				"Nessun pensiero: i personaggi non stanno ancora decidendo da soli.");
+			return;
+		}
+
+		_thoughts.ShowThought(
+			ultimo.Who, ultimo.Text, _s.Participants.Select(p => p.Character).ToList());
 	}
 
 	// ------------------------------------------------------------------ barra

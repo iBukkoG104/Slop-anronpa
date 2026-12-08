@@ -122,6 +122,9 @@ public partial class HeadlessCheck : Node
         // vocabolario della fase e budget.
         failures += PromptChecks.Run();
 
+        // La finestra dei pensieri: BBCode messo al sicuro e nomi colorati giusti.
+        failures += ThoughtChecks.Run();
+
         // I due client di rete: forma delle richieste e lettura di risposte registrate,
         // senza bisogno di server attivi né di chiave API.
         failures += ClientChecks.RunOffline();

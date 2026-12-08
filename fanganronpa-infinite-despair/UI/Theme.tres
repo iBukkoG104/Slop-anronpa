@@ -262,6 +262,22 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
+[sub_resource type="StyleBoxFlat" id="PanelThought"]
+content_margin_left = 16.0
+content_margin_top = 14.0
+content_margin_right = 16.0
+content_margin_bottom = 14.0
+bg_color = Color(0.070588, 0.070588, 0.098039, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.231373, 0.172549, 0.231373, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
 [sub_resource type="StyleBoxFlat" id="PanelStatus"]
 content_margin_left = 12.0
 content_margin_top = 8.0
@@ -425,3 +441,9 @@ PanelStatusAmber/base_type = &"PanelContainer"
 PanelStatusAmber/styles/panel = SubResource("PanelStatusAmber")
 PanelStatusPink/base_type = &"PanelContainer"
 PanelStatusPink/styles/panel = SubResource("PanelStatusPink")
+PanelThought/base_type = &"PanelContainer"
+PanelThought/styles/panel = SubResource("PanelThought")
+RichTextThought/base_type = &"RichTextLabel"
+RichTextThought/colors/default_color = Color(0.878431, 0.878431, 0.909804, 1)
+RichTextThought/font_sizes/normal_font_size = 16
+RichTextThought/font_sizes/bold_font_size = 16

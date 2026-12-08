@@ -112,6 +112,7 @@ vuol dire istanziare il componente giusto.
 | `RoomCell` | stanza, occupanti, ascensore attivo, cadavere | `MarkerSize = 34`, `RowHeight = 86` |
 | `RosterRow` | partecipante, posizione, evidenziato | `MarkerSize = 26` |
 | `PackageRow` | pacchetto, callback | — |
+| `ThoughtBox` | niente; poi `ShowThought` / `ShowPlaceholder` | `PortraitSize = 96` |
 
 ## Flusso fra le scene
 
@@ -354,6 +355,7 @@ partita) e le stanze degli studenti da 6 a 32.
 | `TurnsToTrial` | int | conto alla rovescia, solo in investigazione |
 | `InvestigationLength` | int | denominatore della barra |
 | `SetupLog` | List\<string\> | note del roster (travestimenti risolti) |
+| `ThoughtLog` | List\<SpokenThought\> | cosa ha pensato chi, in ordine; `LastThought` è l'ultimo |
 | `AliveCount` `AtElevatorCount` | int | derivati |
 
 `Participant`: `Character`, `FloorId`, `RoomId`, `Alive`, `AtElevator`.
@@ -362,6 +364,7 @@ partita) e le stanze degli studenti da 6 a 32.
 | --- | --- |
 | `StartSimulation(pkg, rosterSize)` | **segnaposto** — estrae il roster e distribuisce a caso nelle stanze sbloccate |
 | `SetPhase(phase)` | **segnaposto** — in convergenza teletrasporta all'atrio invece di farceli arrivare |
+| `RecordThought(who, testo)` | completo — lo chiamerà il loop dei turni |
 | `FindFloor` `InFloor` `InRoom` | completi |
 
 ---
@@ -619,6 +622,24 @@ scritto col suo nome dentro `Text`, come fa `RecordEncounter`.
 > personaggio deve ragionare su ciò che *lui* sa. Se tutti sapessero tutto, l'assassino
 > sarebbe noto al turno dopo e non ci sarebbe nessun processo.
 
+
+### La finestra dei pensieri
+
+`ThoughtBox` sta in fondo al pannello della pianta, **fuori dallo `ScrollContainer`**: deve
+restare ferma mentre si scorre il piano, altrimenti sparisce proprio quando serve. Per questo
+`PlanPanel` ha dentro uno `Stack` (`PlanPanel/Stack/Scroll/Column/…`): rinominarlo rompe tre
+`GetNode` in `Supervision.cs`.
+
+I nomi dei personaggi dentro il testo vengono colorati col colore del rispettivo segnalino.
+Due regole, perché la colorazione non dica bugie: si colora il **nome completo**, e il nome di
+battesimo solo quando è **unico** nel cast — con due Junko in partita colorarlo indicherebbe
+la persona sbagliata.
+
+Il testo arriva da un modello, quindi passa sempre per `ThoughtBox.Escape`: una quadra aperta
+nel punto sbagliato aprirebbe un tag BBCode e farebbe sparire mezza riga. Verificato in
+`Scripts/Tests/ThoughtChecks.cs`, insieme al fatto che un tint quasi nero o slavato venga
+portato a una luminosità leggibile **senza cambiare tinta** — la tinta è ciò che identifica
+il personaggio.
 
 ### `Core/PromptBuilder.cs` — il prompt verso il modello cloud
 

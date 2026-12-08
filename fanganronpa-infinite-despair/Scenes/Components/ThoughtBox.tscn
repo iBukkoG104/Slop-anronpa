@@ -1,0 +1,26 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/UI/ThoughtBox.cs" id="1_thought"]
+[ext_resource type="Theme" path="res://UI/Theme.tres" id="2_theme"]
+
+[node name="ThoughtBox" type="PanelContainer"]
+theme = ExtResource("2_theme")
+theme_type_variation = &"PanelThought"
+script = ExtResource("1_thought")
+
+[node name="Row" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="PortraitSlot" type="VBoxContainer" parent="Row"]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Text" type="RichTextLabel" parent="Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"RichTextThought"
+bbcode_enabled = true
+fit_content = true
+scroll_active = false

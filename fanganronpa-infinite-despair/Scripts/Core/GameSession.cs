@@ -18,6 +18,13 @@ public enum Phase
     Trial,
 }
 
+/// <summary>
+/// Un pensiero, con chi l'ha pensato e quando. È quello che la schermata mostra nella
+/// finestra dei pensieri, ed è l'unico punto in cui si vede la simulazione ragionare
+/// invece che muoversi.
+/// </summary>
+public sealed record SpokenThought(CharacterDefinition Who, string Text, int Turn, int Chapter);
+
 /// <summary>Dove si trova un partecipante e in che stato è.</summary>
 public sealed class Participant
 {
@@ -67,6 +74,17 @@ public partial class GameSession : Node
     /// <summary>Note prodotte dalla costruzione del roster (es. travestimenti risolti).</summary>
     public List<string> SetupLog { get; } = new();
 
+    /// <summary>
+    /// I pensieri prodotti, dal piu' vecchio. Il loop dei turni ci scrive, la schermata
+    /// legge l'ultimo. Non è la memoria dei personaggi: quella è in <see cref="MemoryBook"/>
+    /// ed è per personaggio, mentre questo è il registro di cosa ha pensato chi, per noi che
+    /// guardiamo.
+    /// </summary>
+    public List<SpokenThought> ThoughtLog { get; } = new();
+
+    /// <summary>L'ultimo pensiero prodotto, o <c>null</c> se non ne è ancora stato prodotto.</summary>
+    public SpokenThought? LastThought => ThoughtLog.Count > 0 ? ThoughtLog[^1] : null;
+
     public int AliveCount => Participants.Count(p => p.Alive);
     public int AtElevatorCount => Participants.Count(p => p.Alive && p.AtElevator);
 
@@ -105,6 +123,7 @@ public partial class GameSession : Node
         RosterTitle = title;
         Participants.Clear();
         SetupLog.Clear();
+        ThoughtLog.Clear();
         if (notes != null) SetupLog.AddRange(notes);
         Floors = MapData.BuildFloors(roster);
         CurrentPhase = Phase.Exploration;
@@ -177,6 +196,13 @@ public partial class GameSession : Node
                 Turn = 21;
                 break;
         }
+    }
+
+    /// <summary>Registra un pensiero. Lo chiama il loop dei turni dopo la risposta del modello.</summary>
+    public void RecordThought(CharacterDefinition who, string text)
+    {
+        if (text.Trim().Length == 0) return;
+        ThoughtLog.Add(new SpokenThought(who, text.Trim(), Turn, Chapter));
     }
 
     public Floor? FindFloor(string id) => Floors.FirstOrDefault(f => f.Id == id);

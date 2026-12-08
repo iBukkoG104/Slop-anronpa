@@ -205,7 +205,6 @@ text = "Seleziona un piano per vederne la pianta"
 [node name="Towers" type="HBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column"]
 layout_mode = 2
 size_flags_vertical = 3
-alignment = 2
 theme_override_constants/separation = 8
 
 [node name="SchoolTower" type="VBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column/Towers"]
@@ -217,52 +216,51 @@ theme_override_constants/separation = 5
 custom_minimum_size = Vector2(132, 0)
 layout_mode = 2
 size_flags_vertical = 3
-alignment = 2
 
 [node name="DormTower" type="VBoxContainer" parent="Margin/Page/Body/BuildingPanel/Column/Towers/DormWrap"]
 layout_mode = 2
 theme_override_constants/separation = 5
-
-[node name="DormOffset" type="Control" parent="Margin/Page/Body/BuildingPanel/Column/Towers/DormWrap"]
-custom_minimum_size = Vector2(0, 96)
-layout_mode = 2
-mouse_filter = 2
 
 [node name="PlanPanel" type="PanelContainer" parent="Margin/Page/Body"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 2.2
 
-[node name="Scroll" type="ScrollContainer" parent="Margin/Page/Body/PlanPanel"]
+[node name="Stack" type="VBoxContainer" parent="Margin/Page/Body/PlanPanel"]
 layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Page/Body/PlanPanel/Stack"]
+layout_mode = 2
+size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="Column" type="VBoxContainer" parent="Margin/Page/Body/PlanPanel/Scroll"]
+[node name="Column" type="VBoxContainer" parent="Margin/Page/Body/PlanPanel/Stack/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="Head" type="HBoxContainer" parent="Margin/Page/Body/PlanPanel/Scroll/Column"]
+[node name="Head" type="HBoxContainer" parent="Margin/Page/Body/PlanPanel/Stack/Scroll/Column"]
 layout_mode = 2
 
-[node name="FloorName" type="Label" parent="Margin/Page/Body/PlanPanel/Scroll/Column/Head"]
+[node name="FloorName" type="Label" parent="Margin/Page/Body/PlanPanel/Stack/Scroll/Column/Head"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"LabelH2"
 text = "Piano"
 
-[node name="Count" type="Label" parent="Margin/Page/Body/PlanPanel/Scroll/Column/Head"]
+[node name="Count" type="Label" parent="Margin/Page/Body/PlanPanel/Stack/Scroll/Column/Head"]
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"LabelDim"
 text = "0 presenti"
 
-[node name="Note" type="Label" parent="Margin/Page/Body/PlanPanel/Scroll/Column"]
+[node name="Note" type="Label" parent="Margin/Page/Body/PlanPanel/Stack/Scroll/Column"]
 layout_mode = 2
 theme_type_variation = &"LabelFaint"
 text = "Pianta della Hope's Peak Academy"
 
-[node name="Rows" type="VBoxContainer" parent="Margin/Page/Body/PlanPanel/Scroll/Column"]
+[node name="Rows" type="VBoxContainer" parent="Margin/Page/Body/PlanPanel/Stack/Scroll/Column"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
