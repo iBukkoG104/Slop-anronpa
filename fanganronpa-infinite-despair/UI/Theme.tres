@@ -136,6 +136,24 @@ corner_radius_top_right = 12
 corner_radius_bottom_right = 12
 corner_radius_bottom_left = 12
 
+[sub_resource type="StyleBoxFlat" id="PanelWindow"]
+content_margin_left = 16.0
+content_margin_top = 16.0
+content_margin_right = 16.0
+content_margin_bottom = 16.0
+bg_color = Color(0.070588, 0.070588, 0.101961, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.254902, 0.254902, 0.329412, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+shadow_color = Color(0, 0, 0, 0.47)
+shadow_size = 18
+
 [sub_resource type="StyleBoxFlat" id="MarkerFrame"]
 bg_color = Color(1, 1, 1, 1)
 corner_radius_top_left = 5
@@ -415,6 +433,10 @@ LabelTitle/font_sizes/font_size = 44
 PanelBar/base_type = &"PanelContainer"
 PanelBar/styles/panel = SubResource("PanelBar")
 PanelContainer/styles/panel = SubResource("PanelSurface")
+Window/colors/title_color = Color(0.929412, 0.929412, 0.94902, 1)
+Window/font_sizes/title_font_size = 14
+Window/styles/embedded_border = SubResource("PanelWindow")
+Window/styles/embedded_unfocused_border = SubResource("PanelWindow")
 PanelMarker/base_type = &"PanelContainer"
 PanelMarker/styles/panel = SubResource("MarkerFrame")
 PanelRoom/base_type = &"PanelContainer"

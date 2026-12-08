@@ -672,6 +672,13 @@ non ovvie:
   finché nessuno sa che da lì si esce uccidendo, la simulazione gira a vuoto per sempre senza
   che si veda nessun errore.
 
+Dalla schermata si manda un annuncio col pulsante **Annuncio** in alto: un riquadro, si
+scrive, «Manda a tutti». Il pulsante è **spento mentre il turno gira**, e non per educazione:
+`Announce` scrive nelle stesse memorie che in quel momento stanno leggendo i thread delle
+richieste, e scriverci sopra mentre qualcuno le scorre fa saltare il turno — o peggio lo fa
+continuare con un ricordo a metà. In `SendAnnounce` c'è la seconda guardia, per il riquadro
+rimasto aperto.
+
 Il ritratto si carica con `ResourceLoader` se il PNG è già importato, altrimenti leggendo il
 file: un'immagine appena copiata nel progetto non è ancora una risorsa, e `ResourceLoader` da
 sola darebbe un riquadro senza faccia. Vale solo per i ritratti fuori dai pacchetti.

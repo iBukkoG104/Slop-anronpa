@@ -180,6 +180,13 @@ custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "Convergenza"
 
+[node name="AnnounceButton" type="Button" parent="Margin/Page/TopBar/Row"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Annuncio"
+tooltip_text = "Fai dire qualcosa a Monokuma, a tutti insieme"
+
 [node name="MenuButton" type="Button" parent="Margin/Page/TopBar/Row"]
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2

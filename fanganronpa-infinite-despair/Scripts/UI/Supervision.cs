@@ -41,6 +41,9 @@ public partial class Supervision : Control
 	private Label _planName = null!, _planCount = null!, _packageName = null!;
 	private ThoughtBox _thoughts = null!;
 	private ThoughtHistory _history = null!;
+	private Button _btnAnnounce = null!;
+	private AcceptDialog _announceDialog = null!;
+	private TextEdit _announceText = null!;
 	private Button _btnExploration = null!, _btnInvestigation = null!, _btnConvergence = null!;
 	private Button _btnTurn = null!;
 
@@ -91,6 +94,10 @@ public partial class Supervision : Control
 			b.FocusMode = FocusModeEnum.None;
 			b.ToggleMode = false;
 		}
+		_btnAnnounce = GetNode<Button>($"{bar}/AnnounceButton");
+		_btnAnnounce.Pressed += OpenAnnounce;
+		BuildAnnounceDialog();
+
 		GetNode<Button>($"{bar}/MenuButton").Pressed +=
 			() => GetTree().ChangeSceneToFile(MainMenuScene);
 
@@ -131,6 +138,7 @@ public partial class Supervision : Control
 
 		_running = new CancellationTokenSource();
 		_btnTurn.Disabled = true;
+		_btnAnnounce.Disabled = true;
 
 		try
 		{
@@ -159,6 +167,7 @@ public partial class Supervision : Control
 			_running?.Dispose();
 			_running = null;
 			_btnTurn.Disabled = false;
+			_btnAnnounce.Disabled = false;
 		}
 	}
 
@@ -260,6 +269,72 @@ public partial class Supervision : Control
 				ultimo.Speaker, ultimo.Text, Monokuma.PortraitPath, MonokumaColor, cast);
 		else
 			_thoughts.ShowThought(ultimo.Who, ultimo.Text, cast);
+	}
+
+	// --------------------------------------------------------------- annuncio
+
+	/// <summary>
+	/// Il riquadro per far dire qualcosa a Monokuma. Si costruisce qui e non nella scena
+	/// perché è una finestra sopra la schermata, non un pezzo del suo impianto.
+	/// </summary>
+	private void BuildAnnounceDialog()
+	{
+		_announceText = new TextEdit
+		{
+			CustomMinimumSize = new Vector2(560, 170),
+			PlaceholderText = "Puhuhuhu! …",
+			WrapMode = TextEdit.LineWrappingMode.Boundary,
+		};
+
+		_announceDialog = new AcceptDialog
+		{
+			Title = "Annuncio di Monokuma",
+			OkButtonText = "Manda a tutti",
+			Name = "AnnounceDialog",
+		};
+		// Una finestra non eredita il tema della schermata: senza questa riga il riquadro
+		// esce col grigio di sistema, in mezzo a tutto il resto che e' scuro.
+		_announceDialog.Theme = Theme;
+
+		_announceDialog.AddChild(_announceText);
+		AddChild(_announceDialog);
+
+		_announceDialog.Confirmed += SendAnnounce;
+
+		// Un annuncio vuoto non si manda: sarebbe una riga di Monokuma senza parole,
+		// nella memoria di tutti.
+		_announceText.TextChanged += () =>
+			_announceDialog.GetOkButton().Disabled = _announceText.Text.Trim().Length == 0;
+	}
+
+	private void OpenAnnounce()
+	{
+		_announceText.Text = "";
+		_announceDialog.GetOkButton().Disabled = true;
+		_announceDialog.PopupCentered();
+		_announceText.GrabFocus();
+	}
+
+	/// <summary>
+	/// Manda l'annuncio. <b>Mai durante un turno:</b> <c>Announce</c> scrive nella memoria
+	/// di ciascuno, e durante un turno quelle stesse memorie le stanno leggendo i thread
+	/// delle richieste — scriverci sopra mentre qualcuno le scorre fa crashare il turno,
+	/// o peggio lo fa continuare con un ricordo a metà. Il pulsante è spento mentre il
+	/// turno gira; questa è la seconda guardia, per la finestra già aperta.
+	/// </summary>
+	private void SendAnnounce()
+	{
+		string testo = _announceText.Text.Trim();
+		if (testo.Length == 0) return;
+
+		if (_running != null)
+		{
+			_statusDetail.Text = "annuncio rimandato: il turno sta girando";
+			return;
+		}
+
+		_s.Announce(testo);
+		Refresh();
 	}
 
 	// ------------------------------------------------------------------ barra
