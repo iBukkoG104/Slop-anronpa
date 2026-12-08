@@ -1,5 +1,8 @@
+using System;
 using System.Linq;
+using System.Threading;
 using Godot;
+using Fanganronpa.Core.Llm;
 using Fanganronpa.Core;
 
 namespace Fanganronpa.UI;
@@ -26,11 +29,23 @@ public partial class Supervision : Control
 	private Label _chapter = null!, _turn = null!, _alive = null!;
 	private Label _phaseTag = null!, _statusDetail = null!;
 	private ProgressBar _statusBar = null!;
+
+	/// <summary>L'ultimo avanzamento ricevuto, e quello già mostrato: vedi <see cref="OnTurnProgress"/>.</summary>
+	private volatile TurnProgress? _progress;
+	private TurnProgress? _progressShown;
 	private PanelContainer _status = null!;
 	private VBoxContainer _schoolTower = null!, _dormTower = null!, _planRows = null!, _rosterRows = null!;
 	private Label _planName = null!, _planCount = null!, _packageName = null!;
 	private ThoughtBox _thoughts = null!;
 	private Button _btnExploration = null!, _btnInvestigation = null!, _btnConvergence = null!;
+	private Button _btnTurn = null!;
+
+	// I due servizi e il loop nascono al primo turno, non all'apertura della schermata:
+	// guardare la supervisione non deve pretendere ne' un modello ne' Rizzo-Flow accesi.
+	private LlmProvider? _cloud;
+	private RizzoClient? _rizzo;
+	private TurnLoop? _loop;
+	private CancellationTokenSource? _running;
 
 	public override void _Ready()
 	{
@@ -61,6 +76,9 @@ public partial class Supervision : Control
 		_btnInvestigation = GetNode<Button>($"{bar}/PhaseButtons/Investigation");
 		_btnConvergence   = GetNode<Button>($"{bar}/PhaseButtons/Convergence");
 
+		_btnTurn = GetNode<Button>($"{bar}/TurnButton");
+		_btnTurn.Pressed += () => _ = RunTurnAsync();
+
 		_btnExploration.Pressed   += () => ChangePhase(Phase.Exploration);
 		_btnInvestigation.Pressed += () => ChangePhase(Phase.Investigation);
 		_btnConvergence.Pressed   += () => ChangePhase(Phase.Convergence);
@@ -83,6 +101,101 @@ public partial class Supervision : Control
 
 		_packageName.Text = _s.RosterTitle;
 		Refresh();
+	}
+
+	/// <summary>
+	/// Fa girare un turno vero: i pensieri al modello configurato, le decisioni a
+	/// Rizzo-Flow, e l'applicazione al mondo.
+	///
+	/// <para>Dura decine di secondi -- un round di 15 personaggi misurava ~41 s di sola
+	/// inferenza locale -- quindi il pulsante si spegne mentre gira e la finestra dei
+	/// pensieri si riempie man mano che arrivano, invece di restare ferma fino alla fine.</para>
+	/// </summary>
+	private async System.Threading.Tasks.Task RunTurnAsync()
+	{
+		if (_running != null) return;
+
+		_running = new CancellationTokenSource();
+		_btnTurn.Disabled = true;
+
+		try
+		{
+			_cloud ??= AppSettings.CreateProvider();
+			_rizzo ??= new RizzoClient(AppSettings.RizzoEndpoint);
+			_loop ??= TurnLoop.ForServices(_s, _cloud, _rizzo);
+
+			// Progress creato qui: cattura il contesto di sincronizzazione della scena, e
+			// le richiamate tornano sul thread principale. Toccare nodi da un altro thread
+			// e' il modo piu' rapido per far crashare Godot.
+			var avanzamento = new Progress<TurnProgress>(OnTurnProgress);
+
+			var report = await _loop.RunTurnAsync(avanzamento, _running.Token);
+
+			Refresh();
+			ReportTurn(report);
+		}
+		catch (Exception e)
+		{
+			_statusDetail.Text = "turno interrotto";
+			_thoughts.ShowPlaceholder($"Il turno non e' andato a buon fine: {e.Message}");
+			GD.PushWarning($"[Supervision] {e}");
+		}
+		finally
+		{
+			_running?.Dispose();
+			_running = null;
+			_btnTurn.Disabled = false;
+		}
+	}
+
+	/// <summary>
+	/// L'avanzamento arriva dai thread delle richieste, e <b>dai nodi di Godot non si tocca
+	/// niente fuori dal thread principale</b>: qui si posa soltanto l'ultimo stato, e
+	/// <see cref="_Process"/> lo mostra al frame dopo. Fidarsi di <c>Progress&lt;T&gt;</c>
+	/// non bastava: nei turni veri il riquadro dei pensieri restava sul segnaposto fino
+	/// alla fine, e la barra in alto non diceva mai a che punto fosse.
+	///
+	/// <para>Un avanzamento perso non è un danno: conta solo l'ultimo.</para>
+	/// </summary>
+	private void OnTurnProgress(TurnProgress p) => _progress = p;
+
+	public override void _Process(double delta)
+	{
+		var p = _progress;
+		if (p == null || ReferenceEquals(p, _progressShown)) return;
+		_progressShown = p;
+
+		_statusDetail.Text = p.Total > 0 ? $"{p.Step} {p.Done}/{p.Total}" : p.Step;
+
+		if (p.Who != null && p.Thought.Length > 0)
+			_thoughts.ShowThought(p.Who, p.Thought, _s.Participants.Select(x => x.Character).ToList());
+	}
+
+	/// <summary>
+	/// Cosa e' successo nel turno, in chiaro. I problemi si dicono: un turno in cui meta'
+	/// cast non ha risposto non deve somigliare a un turno riuscito.
+	/// </summary>
+	private void ReportTurn(TurnReport report)
+	{
+		GD.Print($"-- Turno {report.Turn}: {report.CloudSeconds:0.0}s di pensieri, "
+			   + $"{report.RizzoSeconds:0.0}s di decisioni");
+
+		foreach (var o in report.Outcomes)
+			GD.Print($"   {o.Who.Character.DisplayName,-22} {o.Summary(_s)}"
+				   + (o.Problem.Length > 0 ? $"   [{o.Problem}]" : ""));
+
+		if (report.Problems.Count > 0)
+		{
+			_statusDetail.Text = $"turno {report.Turn}: {report.Problems.Count} non hanno deciso";
+			foreach (string pb in report.Problems) GD.Print($"   !! {pb}");
+		}
+	}
+
+	public override void _ExitTree()
+	{
+		_running?.Cancel();
+		_cloud?.Dispose();
+		_rizzo?.Dispose();
 	}
 
 	private void ChangePhase(Phase phase)

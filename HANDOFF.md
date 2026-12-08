@@ -259,7 +259,7 @@ perché i segnalini si vedono a 20–44px mentre le immagini sono 296px o 600px.
 | 3 | ~~Client OpenRouter~~ | **fatto**, `Core/OpenRouterClient.cs` |
 | 4 | ~~Client Rizzo-Flow~~ | **fatto**, `Core/RizzoClient.cs` |
 | 4b | ~~Roster flessibile 6–32 + selezione fra più pacchetti~~ | **fatto**, `RosterBuilder` + `PackageSelect` |
-| 5 | **Loop dei turni** — fan-out cloud, fan-in Rizzo, applicazione | `Core/GameSession.cs` |
+| 5 | ~~Loop dei turni~~ | **fatto**, `Core/TurnLoop.cs` + `Core/RizzoTurn.cs` |
 | 6 | **Policy dell'intento** — la formula di §2 | nuovo `Core/IntentPolicy.cs` |
 | 7 | **Omicidio, tracce, prove** | nuovo `Core/Evidence.cs` |
 | 8 | **Investigazione** con conto alla rovescia reale | `GameSession.SetPhase` |
@@ -312,8 +312,30 @@ e lo aggiunge dove è interessante — i rapporti, le impressioni — non dove r
   ordine invertito, accettata solo se concorda.
 - **Bias verso l'inazione**, ma battibile con un pensiero che esprime un'intenzione concreta.
 - **`--ctx` 8192 token** per stato+domanda e **nulla viene troncato**: oltre il limite è 422.
+- **Il 422 non parla solo di contesto.** Il server valida anche la forma della richiesta, e
+  ogni 422 butta via l'*intera* richiesta: un solo campo storto e quel personaggio perde il
+  turno. Due regole scoperte solo facendolo girare davvero, perché nessun client finto
+  valida niente:
+  - l'id di un'opzione deve rispettare `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$` — niente barre,
+    quindi `piano/stanza` non va (vedi `RoomRef.SafeOptionId`);
+  - una `choice` vuole **almeno due opzioni**. Succede di continuo: dalla propria camera si
+    esce solo nel corridoio, e in una stanza in due c'è un solo interlocutore. La domanda
+    non si pone e la scelta obbligata la applica la madre.
+  Leggere sempre il **corpo** della risposta: dice la causa vera.
 - **Probabilità non calibrate su Vulkan**: i numeri ufficiali del repo sono CUDA.
 - Un round di 15 personaggi ≈ **41 s** di inferenza locale (misurato, 18 domande a testa).
+
+**I modelli locali**
+
+- **Un modello di ragionamento piccolo non serve a niente qui.** Con `lfm3` (1,7 B) il campo
+  `content` resta vuoto, la risposta arriva tutta in `reasoning`, e il pensiero del
+  personaggio diventa il ragionamento del modello in inglese («We need to write a
+  first-person monologue of…»). Il provider ripiega su `reasoning` apposta — meglio di
+  niente — ma per giocare serve un modello che risponda in JSON: dei locali installati,
+  `gemma4:12b` o `Qwen3.5`.
+- **Tempi misurati** su questa macchina (RX 6650 XT, Rizzo già in VRAM): ~47 s per 6
+  pensieri con `lfm3`, cioè ~8 s a personaggio. Le richieste sono parallele ma Ollama le
+  serializza comunque.
 
 **Godot**
 

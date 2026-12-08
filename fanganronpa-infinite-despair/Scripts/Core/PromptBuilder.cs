@@ -8,6 +8,42 @@ using Fanganronpa.Data;
 namespace Fanganronpa.Core;
 
 /// <summary>
+/// Una stanza raggiungibile: l'id serve alla madre e a Rizzo per costruire l'opzione, il
+/// nome è l'unica cosa che vede il modello cloud.
+/// </summary>
+/// <param name="FloorId">Piano di destinazione: una scala porta a un altro piano.</param>
+public sealed record RoomRef(string FloorId, string RoomId, string Name)
+{
+    /// <summary>
+    /// Id dell'opzione per Rizzo. Comprende il piano, perché due stanze omonime esistono.
+    ///
+    /// <para>Passa per <see cref="SafeOptionId"/>: il server valida gli id delle opzioni
+    /// contro <c>^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$</c> e rifiuta la richiesta con un 422 se
+    /// non combacia. Una barra fra piano e stanza bastava a far fallire ogni turno.</para>
+    /// </summary>
+    public string Id => SafeOptionId($"{FloorId}-{RoomId}");
+
+    /// <summary>
+    /// Riduce una stringa a un id che Rizzo-Flow accetta: lettere, cifre, trattino e
+    /// trattino basso, al massimo 64 caratteri, e il primo deve essere alfanumerico.
+    /// </summary>
+    public static string SafeOptionId(string raw)
+    {
+        var sb = new System.Text.StringBuilder(raw.Length);
+
+        foreach (char c in raw)
+            sb.Append(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-');
+
+        string s = sb.ToString();
+        while (s.Length > 0 && !char.IsAsciiLetterOrDigit(s[0])) s = s[1..];
+        if (s.Length > 64) s = s[^64..];
+        while (s.Length > 0 && !char.IsAsciiLetterOrDigit(s[0])) s = s[1..];
+
+        return s.Length > 0 ? s : "x";
+    }
+}
+
+/// <summary>
 /// Cosa un personaggio vede, sa e può fare in questo turno.
 ///
 /// <para>Lo compone il <b>programma madre</b> dal game state. Il
@@ -17,7 +53,13 @@ namespace Fanganronpa.Core;
 /// l'asimmetria di informazione su cui si regge il mistero non può rompersi per
 /// distrazione.</para>
 /// </summary>
-public sealed class TurnContext
+/// <remarks>
+/// È un <c>record</c> per una ragione sola: dopo che il modello cloud ha pensato, il loop
+/// deve rifare il contesto con l'<b>ultimo pensiero aggiornato</b> prima di interrogare
+/// Rizzo — <c>ctx with { LastThought = … }</c>. Il pensiero nuovo è esattamente la leva che
+/// muove i sensori: passarne uno vecchio significherebbe misurare il turno sbagliato.
+/// </remarks>
+public sealed record TurnContext
 {
     /// <summary>Chi sta pensando. L'unico personaggio di cui il prompt sa tutto.</summary>
     public required CharacterDefinition Self { get; init; }
@@ -43,11 +85,11 @@ public sealed class TurnContext
     public IReadOnlyList<CharacterDefinition> Present { get; init; } = Array.Empty<CharacterDefinition>();
 
     /// <summary>
-    /// I nomi delle stanze raggiungibili in un passo. Solo i nomi: la scelta legale la fa
-    /// Rizzo-Flow su opzioni costruite dalla madre, qui serve solo a non far desiderare
-    /// una stanza che non esiste o non si apre.
+    /// Le stanze raggiungibili in un passo. Nel prompt cloud ne finisce <b>solo il nome</b>:
+    /// serve a non far desiderare una stanza che non esiste o non si apre, mentre l'id è
+    /// roba da codice e in un prompt sarebbe rumore.
     /// </summary>
-    public IReadOnlyList<string> Reachable { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<RoomRef> Reachable { get; init; } = Array.Empty<RoomRef>();
 
     /// <summary>
     /// Lo stato della stanza secondo la madre, una riga per voce: «il corpo di Sayaka è
@@ -332,7 +374,7 @@ public static class PromptBuilder
             : "Sei solo in questa stanza.");
 
         if (ctx.Reachable.Count > 0)
-            sb.AppendLine($"Da qui puoi andare: {string.Join(", ", ctx.Reachable)}.");
+            sb.AppendLine($"Da qui puoi andare: {string.Join(", ", ctx.Reachable.Select(r => r.Name))}.");
 
         if (ctx.Announcements.Count > 0)
         {

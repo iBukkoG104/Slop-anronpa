@@ -122,6 +122,9 @@ public partial class HeadlessCheck : Node
         // vocabolario della fase e budget.
         failures += PromptChecks.Run();
 
+        // Il loop dei turni, con modello e Rizzo finti: nessuna rete, risultati ripetibili.
+        failures += LoopChecks.Run();
+
         // La finestra dei pensieri: BBCode messo al sicuro e nomi colorati giusti.
         failures += ThoughtChecks.Run();
 

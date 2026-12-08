@@ -358,10 +358,14 @@ public sealed class RizzoClient : IDisposable
 
                 if (resp.StatusCode == HttpStatusCode.UnprocessableEntity)
                     throw new RizzoException(
-                        $"422 dal server: la richiesta non è valida, molto probabilmente ha sfondato il "
-                        + $"budget di contesto di {ContextBudgetTokens} token (nulla viene troncato). "
-                        + $"Stato serializzato: {state.ToJsonString().Length} byte, {questions.Count} domande. "
-                        + $"Corpo: {Truncate(text, 600)}", resp.StatusCode);
+                        // Il corpo per primo: dice sempre la causa vera. Le due cause
+                        // tipiche sono un id di opzione fuori pattern e il contesto
+                        // sfondato, e indovinare la seconda quando era la prima manda a
+                        // cercare nel posto sbagliato.
+                        $"422 dal server, richiesta rifiutata: {Truncate(text, 600)} "
+                        + $"(stato: {state.ToJsonString().Length} byte, {questions.Count} domande; "
+                        + $"se parla di token, è il contesto di {ContextBudgetTokens} che non tronca)",
+                        resp.StatusCode);
 
                 if (!resp.IsSuccessStatusCode)
                     throw new RizzoException(

@@ -457,7 +457,6 @@ in particolare nessun segreto.
 
 | # | Cosa | Dove |
 | --- | --- | --- |
-| 5 | **Loop dei turni** — fan-out cloud, fan-in Rizzo, applicazione | `GameSession` |
 | 6 | **Policy dell'intento** — `aggressività × occasione² × pressione^1.5` | nuovo `Core/IntentPolicy.cs` |
 | 7 | **Omicidio, tracce, prove** | nuovo `Core/Evidence.cs` |
 | 8 | **Investigazione** con conto alla rovescia reale | `GameSession.SetPhase` |
@@ -465,11 +464,12 @@ in particolare nessun segreto.
 | 10 | **Class Trial** — dibattito, prove, voto con doppio controllo | nuova scena |
 
 Fatti: **1** (grafo di adiacenze), **2** (memoria, ibrida dal 2026-12-08), **2b** (prompt
-cloud), **2c** (ora: una sola IA, provider a scelta) e **4b** (pianta adattiva da 6 a 32
-studenti).
+cloud), **2c** (ora: una sola IA, provider a scelta), **4b** (pianta adattiva da 6 a 32
+studenti) e **5** (loop dei turni, dal 2026-12-08).
 
-Il punto 5 è il prossimo, e ora ha tutto ciò che gli serve: `TurnContext` è il suo buco da
-riempire, `PromptBuilder.Build` il suo primo passo, `FoldWithModel` il suo ultimo.
+Il punto 6 è il prossimo: oggi `TurnLoop.Interpret` prende l'azione campionandola dalla
+distribuzione di Rizzo, e la policy dell'intento si infila proprio lì, fra la risposta del
+server e l'azione applicata.
 
 Fuori da questa scaletta: il **redesign completo della UI**, previsto dall'autrice ora che
 la planimetria è chiusa.
@@ -679,6 +679,33 @@ cucitura verso le prove (punto 7), che potrà riempirla senza cambiare la forma 
 Verificato in `Scripts/Tests/PromptChecks.cs`, che controlla isolamento fra personaggi,
 travestimenti, vocabolario per fase, budget, e — sulla **planimetria vera**, non su stanze
 inventate dal test — che nessun id della mappa scivoli nel prompt.
+
+### `Core/TurnLoop.cs` + `Core/RizzoTurn.cs` — il loop dei turni
+
+Un turno ha **tre stadi**, e l'ordine non è un dettaglio.
+
+1. **I pensieri, tutti insieme** (`Task.WhenAll`). Ogni personaggio ha la sua richiesta al
+   modello: un personaggio non vede il prompt di un altro, quindi non può trapelare niente.
+   Chi fallisce tiene il pensiero del turno prima e va avanti — un modello irraggiungibile
+   non ferma la partita.
+2. **Le decisioni, una per volta.** Rizzo-Flow serializza comunque le richieste: mandarle
+   in parallelo non guadagna niente e rende i tempi illeggibili.
+3. **L'applicazione, in blocco.** Gli spostamenti si applicano tutti alla fine del turno,
+   non mano a mano: altrimenti chi viene deciso per primo vedrebbe una stanza diversa da
+   chi viene deciso per ultimo, e l'ordine della lista diventerebbe una regola di gioco.
+
+`RizzoTurn` costruisce lo stato e le domande; `TurnLoop.Interpret` legge le risposte e
+`TurnLoop.Apply` le mette in pratica. Fra le due c'è la regola di chi **segue** qualcuno:
+chi segue eredita la destinazione del seguito, e poiché si applica tutto alla fine, la
+eredita davvero anche se il seguito è stato deciso dopo di lui.
+
+Due vincoli del server, scoperti solo facendolo girare davvero (vedi §Trappole):
+
+- l'id di un'opzione deve rispettare `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$` — da cui
+  `RoomRef.SafeOptionId`;
+- una `choice` vuole **almeno due opzioni**. Quando ce n'è una sola la domanda non si pone
+  e la scelta obbligata la applica la madre: dalla propria camera si esce solo nel
+  corridoio, e non è un caso limite, è il primo turno di ogni partita.
 
 ### `Core/RizzoClient.cs`
 

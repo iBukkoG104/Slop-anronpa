@@ -1,0 +1,460 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Fanganronpa.Core.Llm;
+using Fanganronpa.Data;
+
+namespace Fanganronpa.Core;
+
+/// <summary>Cosa il loop sta facendo adesso, per chi guarda.</summary>
+public sealed record TurnProgress(string Step, int Done, int Total, CharacterDefinition? Who = null, string Thought = "");
+
+/// <summary>Cosa ha fatto un personaggio in un turno, e perché.</summary>
+public sealed class TurnOutcome
+{
+    public required Participant Who { get; init; }
+
+    /// <summary>Il monologo del modello cloud.</summary>
+    public string Thought { get; set; } = "";
+
+    /// <summary>Il desiderio espresso a parole. Non è una decisione.</summary>
+    public string Intent { get; set; } = "";
+
+    /// <summary>L'azione campionata da Rizzo-Flow.</summary>
+    public string Action { get; set; } = "resta";
+
+    /// <summary>Dove è andato, se è andato da qualche parte.</summary>
+    public string ToFloorId { get; set; } = "";
+    public string ToRoomId { get; set; } = "";
+
+    /// <summary>Con chi ha parlato, o chi ha seguito.</summary>
+    public string TargetId { get; set; } = "";
+    public string Topic { get; set; } = "";
+
+    /// <summary>I sensori letti in questo turno. Serviranno alla policy dell'intento.</summary>
+    public Dictionary<string, double> Sensors { get; } = new();
+
+    /// <summary>
+    /// Cosa è andato storto, se è andato storto. Vuoto se è filato tutto.
+    ///
+    /// <para>Si <b>accumula</b>: pensiero e decisione sono due stadi diversi e possono
+    /// rompersi tutti e due. La prima versione sovrascriveva, e l'errore del modello
+    /// spariva sotto quello di Rizzo — cioè proprio quando serviva vederli entrambi.</para>
+    /// </summary>
+    public string Problem { get; private set; } = "";
+
+    public void AddProblem(string problem)
+    {
+        if (problem.Length == 0) return;
+        Problem = Problem.Length == 0 ? problem : $"{Problem} · {problem}";
+    }
+
+    /// <summary>Come finisce nel registro del turno.</summary>
+    public string Summary(GameSession s)
+    {
+        string dove = ToRoomId.Length > 0
+            ? s.FindFloor(ToFloorId)?.Find(ToRoomId)?.Name ?? ToRoomId
+            : "";
+
+        return Action switch
+        {
+            "muovi" => $"va in {dove}",
+            "segui" => $"segue {Name(s, TargetId)}" + (dove.Length > 0 ? $" in {dove}" : ""),
+            "parla" => $"parla con {Name(s, TargetId)} di {Topic}",
+            "perquisisci" => "fruga nella stanza",
+            "appostati" => "resta a guardare chi passa",
+            _ => "non fa niente di particolare",
+        };
+    }
+
+    private static string Name(GameSession s, string id) =>
+        s.Participants.FirstOrDefault(p => p.Character.Id == id)?.Character.DisplayName ?? id;
+}
+
+/// <summary>Il risultato di un turno intero.</summary>
+public sealed class TurnReport
+{
+    public int Turn { get; init; }
+    public List<TurnOutcome> Outcomes { get; } = new();
+    public List<string> Problems { get; } = new();
+    public double CloudSeconds { get; set; }
+    public double RizzoSeconds { get; set; }
+}
+
+/// <summary>
+/// Il loop dei turni: <b>fan-out al cloud, fan-in su Rizzo, applicazione</b>.
+///
+/// <para>L'ordine non è un dettaglio di implementazione, è il progetto:</para>
+/// <list type="number">
+/// <item>Le chiamate cloud vanno <b>in parallelo</b> (<c>Task.WhenAll</c>): sono una per
+/// personaggio e non si aspettano fra loro.</item>
+/// <item>Le chiamate a Rizzo vanno <b>in serie</b>: il server serializza comunque, e
+/// avviarne un altro per andare più veloce è un anti-pattern documentato. Il parallelismo
+/// sta <i>dentro</i> la richiesta, che porta tutte le domande del turno in un colpo.</item>
+/// <item>I movimenti si applicano <b>tutti insieme</b> alla fine. Decidono tutti sullo
+/// stesso stato del mondo, altrimenti chi viene valutato per ultimo deciderebbe in una
+/// scuola già cambiata e gli alibi non starebbero più in piedi.</item>
+/// </list>
+///
+/// <para>Il loop non sa niente di rete: riceve due funzioni. Serve a poterlo far girare
+/// senza server né chiavi, con risposte finte e deterministiche.</para>
+/// </summary>
+public sealed class TurnLoop
+{
+    /// <summary>Chiede un pensiero. La versione vera passa da <see cref="PromptBuilder"/>.</summary>
+    public delegate Task<CharacterThought> ThinkDelegate(
+        CharacterMemory memory, TurnContext ctx, CancellationToken ct);
+
+    /// <summary>Chiede i numeri. La versione vera passa da <see cref="RizzoClient"/>.</summary>
+    public delegate Task<RizzoDecisions> DecideDelegate(
+        JsonObject state, IReadOnlyList<RizzoQuestion> questions, CancellationToken ct);
+
+    private readonly GameSession _s;
+    private readonly ThinkDelegate _think;
+    private readonly DecideDelegate _decide;
+    private readonly Random _rng;
+
+    public TurnLoop(GameSession session, ThinkDelegate think, DecideDelegate decide, Random? rng = null)
+    {
+        _s = session;
+        _think = think;
+        _decide = decide;
+        _rng = rng ?? new Random();
+    }
+
+    /// <summary>Il cablaggio vero: un provider cloud e un server Rizzo-Flow.</summary>
+    public static TurnLoop ForServices(
+        GameSession session, LlmProvider cloud, RizzoClient rizzo, Random? rng = null)
+    {
+        async Task<CharacterThought> Think(CharacterMemory m, TurnContext ctx, CancellationToken ct)
+        {
+            var result = await cloud.AskAsync(PromptBuilder.Build(m, ctx), ct).ConfigureAwait(false);
+
+            if (!result.Ok)
+                return new CharacterThought
+                {
+                    CharacterId = ctx.Self.Id,
+                    Warnings = new[] { result.Error ?? "errore sconosciuto dal modello" },
+                };
+
+            return ThoughtParser.ParseOne(result.Text, ctx.Self.Id);
+        }
+
+        Task<RizzoDecisions> Decide(JsonObject state, IReadOnlyList<RizzoQuestion> qs, CancellationToken ct)
+            => rizzo.AskAsync(state, qs, ct);
+
+        return new TurnLoop(session, Think, Decide, rng);
+    }
+
+    // ---------------------------------------------------------------- il turno
+
+    public async Task<TurnReport> RunTurnAsync(
+        IProgress<TurnProgress>? progress = null, CancellationToken ct = default)
+    {
+        var report = new TurnReport { Turn = _s.Turn };
+
+        var attori = _s.Participants.Where(p => p.Alive).ToList();
+        if (attori.Count == 0) return report;
+
+        var contesti = attori.ToDictionary(p => p, BuildContext);
+        foreach (var p in attori) report.Outcomes.Add(new TurnOutcome { Who = p });
+        var esiti = report.Outcomes.ToDictionary(o => o.Who);
+
+        // ---- 1. i pensieri, in parallelo ----
+        var inizio = DateTime.UtcNow;
+        int fatti = 0;
+        progress?.Report(new TurnProgress("Pensano…", 0, attori.Count));
+
+        await Task.WhenAll(attori.Select(async p =>
+        {
+            var esito = esiti[p];
+            var memoria = _s.Memory.For(p.Character.Id);
+
+            try
+            {
+                var thought = await _think(memoria, contesti[p], ct).ConfigureAwait(false);
+                esito.Thought = thought.Pensiero.Trim();
+                esito.Intent = thought.Intenzione.Trim();
+
+                if (thought.Warnings.Count > 0 && esito.Thought.Length == 0)
+                    esito.AddProblem(string.Join("; ", thought.Warnings));
+
+                if (contesti[p].NeedsSynopsis)
+                    memoria.FoldWithModel(thought.Sinossi, _s.Turn);
+            }
+            catch (Exception e)
+            {
+                esito.AddProblem($"pensiero non riuscito: {e.Message}");
+            }
+
+            // Un personaggio senza pensiero non resta muto: tiene quello di prima, che è
+            // meglio del vuoto, perché e' la leva che regge i sensori.
+            if (esito.Thought.Length > 0) p.LastThought = esito.Thought;
+
+            progress?.Report(new TurnProgress(
+                "Pensano…", Interlocked.Increment(ref fatti), attori.Count,
+                p.Character, esito.Thought));
+        })).ConfigureAwait(false);
+
+        report.CloudSeconds = (DateTime.UtcNow - inizio).TotalSeconds;
+
+        foreach (var o in report.Outcomes.Where(o => o.Thought.Length > 0))
+            _s.RecordThought(o.Who.Character, o.Thought);
+
+        // ---- 2. le decisioni, in serie ----
+        inizio = DateTime.UtcNow;
+        fatti = 0;
+        progress?.Report(new TurnProgress("Decidono…", 0, attori.Count));
+
+        foreach (var p in attori)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var esito = esiti[p];
+            var ctx = contesti[p] with { LastThought = p.LastThought };
+
+            try
+            {
+                var domande = RizzoTurn.BuildQuestions(p, ctx, _rng);
+                int budget = RizzoTurn.MemoryBudgetFor(p, ctx, domande);
+                var stato = RizzoTurn.BuildState(p, ctx, _s.Memory.For(p.Character.Id), budget);
+
+                var decisioni = await _decide(stato, domande, ct).ConfigureAwait(false);
+                Interpret(esito, ctx, decisioni);
+            }
+            catch (Exception e)
+            {
+                esito.AddProblem($"decisione non riuscita: {e.Message}");
+                report.Problems.Add($"{p.Character.DisplayName}: {e.Message}");
+            }
+
+            progress?.Report(new TurnProgress("Decidono…", ++fatti, attori.Count, p.Character));
+        }
+
+        report.RizzoSeconds = (DateTime.UtcNow - inizio).TotalSeconds;
+
+        // ---- 3. l'applicazione, tutta insieme ----
+        Apply(report);
+
+        _s.Turn++;
+        return report;
+    }
+
+    // ---------------------------------------------------------------- lettura
+
+    /// <summary>
+    /// Traduce le risposte di Rizzo in un esito. La cascata delle sotto-domande si risolve
+    /// qui: si chiedono tutte insieme (il prefill è condiviso) e si scarta quello che
+    /// l'azione scelta rende irrilevante.
+    /// </summary>
+    private void Interpret(TurnOutcome esito, TurnContext ctx, RizzoDecisions decisioni)
+    {
+        foreach (var a in decisioni.Answers.Values.Where(a => a.NormalizedScore.HasValue))
+            esito.Sensors[a.Id] = a.NormalizedScore!.Value;
+
+        // Si campiona dalla distribuzione invece di prendere il massimo: con l'argmax i
+        // personaggi diventano deterministici e la partita si ripete uguale.
+        //
+        // Quando una domanda non c'è, non è un guasto: vuol dire che aveva una sola
+        // risposta possibile e non è stata nemmeno posta (vedi RizzoTurn.Add). La scelta
+        // obbligata la fa qui la madre.
+        var azione = decisioni["azione"];
+        var legali = RizzoTurn.LegalActions(esito.Who, ctx);
+
+        esito.Action = azione?.Sample(_rng)
+                    ?? azione?.Choice
+                    ?? (legali.Count == 1 ? legali[0].Id : "resta");
+
+        if (esito.Action is "muovi")
+        {
+            string? scelta = decisioni["destinazione"]?.Sample(_rng);
+
+            var dest = scelta != null
+                ? ctx.Reachable.FirstOrDefault(r => r.Id == scelta)
+                : ctx.Reachable.Count == 1 ? ctx.Reachable[0] : null;
+
+            if (dest != null) { esito.ToFloorId = dest.FloorId; esito.ToRoomId = dest.RoomId; }
+            else esito.Action = "resta";   // destinazione illeggibile: non si inventa una stanza
+        }
+
+        if (esito.Action is "parla" or "segui")
+        {
+            esito.TargetId = decisioni["bersaglio_sociale"]?.Sample(_rng)
+                          ?? (ctx.Present.Count == 1 ? ctx.Present[0].Id : "");
+
+            if (esito.TargetId.Length == 0) esito.Action = "resta";
+        }
+
+        if (esito.Action == "parla")
+            esito.Topic = decisioni["argomento"]?.Sample(_rng) ?? "banalita";
+    }
+
+    // ---------------------------------------------------------------- scrittura
+
+    /// <summary>
+    /// Applica il turno al mondo: prima chi segue va dove va il seguito, poi tutti si
+    /// spostano insieme, poi si scrive nella memoria di ciascuno quello che ha vissuto.
+    /// </summary>
+    private void Apply(TurnReport report)
+    {
+        var perId = report.Outcomes.ToDictionary(o => o.Who.Character.Id);
+
+        // Chi segue qualcuno va dove quel qualcuno ha deciso di andare. Funziona perché le
+        // decisioni sono già tutte prese: è il vantaggio del turno simultaneo.
+        foreach (var o in report.Outcomes.Where(o => o.Action == "segui"))
+        {
+            if (perId.TryGetValue(o.TargetId, out var seguito) && seguito.ToRoomId.Length > 0)
+            {
+                o.ToFloorId = seguito.ToFloorId;
+                o.ToRoomId = seguito.ToRoomId;
+            }
+            // Se il seguito non si muove, seguirlo vuol dire restargli accanto.
+        }
+
+        foreach (var o in report.Outcomes)
+        {
+            var p = o.Who;
+
+            string daStanza = RoomName(p.FloorId, p.RoomId);
+            bool mosso = o.ToRoomId.Length > 0 && o.ToRoomId != p.RoomId;
+
+            if (mosso)
+            {
+                p.FloorId = o.ToFloorId;
+                p.RoomId = o.ToRoomId;
+                p.StillTurns = 0;
+            }
+            else p.StillTurns++;
+
+            RememberAction(o, daStanza, mosso);
+            p.PreviousNote = $"Al turno {report.Turn} era in {daStanza} e {o.Summary(_s)}.";
+        }
+
+        // Gli incontri si registrano a movimento finito: è chi si ritrova nella stessa
+        // stanza alla fine del turno ad essersi visto, ed è da qui che nascono gli alibi.
+        foreach (var gruppo in _s.Participants
+                     .Where(p => p.Alive)
+                     .GroupBy(p => (p.FloorId, p.RoomId))
+                     .Where(g => g.Count() > 1))
+        {
+            var presenti = gruppo
+                .Select(p => (p.Character.Id, p.Character.DisplayName))
+                .ToList();
+
+            _s.Memory.RecordEncounter(
+                presenti, report.Turn, _s.Chapter,
+                gruppo.Key.FloorId, gruppo.Key.RoomId,
+                RoomName(gruppo.Key.FloorId, gruppo.Key.RoomId));
+        }
+    }
+
+    /// <summary>Quel che il personaggio si porta via del proprio turno.</summary>
+    private void RememberAction(TurnOutcome o, string daStanza, bool mosso)
+    {
+        string id = o.Who.Character.Id;
+        string stanzaOra = RoomName(o.Who.FloorId, o.Who.RoomId);
+
+        switch (o.Action)
+        {
+            case "parla":
+                string altro = _s.Participants
+                    .FirstOrDefault(x => x.Character.Id == o.TargetId)?.Character.DisplayName ?? "qualcuno";
+
+                // Lo ricordano tutti e due, ciascuno dal proprio lato.
+                _s.Memory.Private(id, Fact(o, FactKind.Conversazione,
+                    $"hai parlato con {altro} in {daStanza}", 0.45f, o.TargetId));
+
+                if (o.TargetId.Length > 0)
+                    _s.Memory.Private(o.TargetId, Fact(o, FactKind.Conversazione,
+                        $"{o.Who.Character.DisplayName} ti ha parlato in {daStanza}", 0.45f, id));
+                break;
+
+            case "perquisisci":
+                // Non c'è ancora niente da trovare (punto 7). Dirlo e' piu' onesto che
+                // scrivere in memoria una scoperta che non c'e' stata.
+                _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
+                    $"hai frugato in {daStanza} senza trovare niente di rilevante", 0.3f));
+                break;
+
+            case "appostati":
+                _s.Memory.Private(id, Fact(o, FactKind.Spostamento,
+                    $"sei rimasto in {daStanza} a guardare chi passava", 0.25f));
+                break;
+
+            default:
+                if (mosso)
+                    _s.Memory.Private(id, Fact(o, FactKind.Spostamento,
+                        $"sei andato da {daStanza} a {stanzaOra}", 0.2f));
+                break;
+        }
+
+        if (mosso && o.Action is "parla" or "segui")
+            _s.Memory.Private(id, Fact(o, FactKind.Spostamento,
+                $"sei andato da {daStanza} a {stanzaOra}", 0.2f));
+    }
+
+    private MemoryFact Fact(TurnOutcome o, FactKind kind, string text, float weight, string about = "") => new()
+    {
+        Turn = _s.Turn,
+        Chapter = _s.Chapter,
+        Kind = kind,
+        Text = text,
+        Weight = weight,
+        AboutId = about,
+        FloorId = o.Who.FloorId,
+        RoomId = o.Who.RoomId,
+    };
+
+    private string RoomName(string floorId, string roomId) =>
+        _s.FindFloor(floorId)?.Find(roomId)?.Name ?? roomId;
+
+    // ---------------------------------------------------------------- contesto
+
+    /// <summary>
+    /// Cosa questo personaggio vede adesso. È l'unico punto in cui si decide cosa sa:
+    /// tutto ciò che non finisce qui dentro, per lui non esiste.
+    /// </summary>
+    public TurnContext BuildContext(Participant p)
+    {
+        var floor = _s.FindFloor(p.FloorId);
+        var room = floor?.Find(p.RoomId);
+
+        var presenti = _s.Participants
+            .Where(x => x.Alive && x != p && x.FloorId == p.FloorId && x.RoomId == p.RoomId)
+            .Select(x => x.Character)
+            .ToList();
+
+        var raggiungibili = room == null
+            ? new List<RoomRef>()
+            : MapData.Reachable(_s.Floors, p.FloorId, p.RoomId)
+                .Select(r => new RoomRef(r.FloorId, r.RoomId,
+                    _s.FindFloor(r.FloorId)?.Find(r.RoomId)?.Name ?? r.RoomId))
+                .ToList();
+
+        var memoria = _s.Memory.For(p.Character.Id);
+        bool piega = memoria.NeedsFold(_s.Turn, TokenBudget.RizzoMemoryBudget);
+        var piegabili = piega ? memoria.Foldable(_s.Turn) : Array.Empty<MemoryFact>();
+
+        return new TurnContext
+        {
+            Self = p.Character,
+            Phase = _s.CurrentPhase,
+            Chapter = _s.Chapter,
+            Turn = _s.Turn,
+            FloorName = floor?.Name ?? "",
+            RoomName = room?.Name ?? "",
+            RoomDescription = room?.Description ?? "",
+            Affordances = room?.Affordances ?? Affordance.None,
+            Present = presenti,
+            Reachable = raggiungibili,
+            LastThought = p.LastThought,
+            TurnsToTrial = _s.TurnsToTrial,
+            NeedsSynopsis = piega && piegabili.Count > 0,
+            FoldFromTurn = piegabili.Count > 0 ? piegabili.Min(f => f.Turn) : 0,
+            FoldThroughTurn = piegabili.Count > 0 ? piegabili.Max(f => f.Turn) : 0,
+        };
+    }
+}

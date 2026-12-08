@@ -26,7 +26,6 @@ McpInteractionServer="*uid://dcbsdyk17cnsq"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/size/mode=3
-window/stretch/mode="disabled"
 window/stretch/aspect="expand"
 
 [dotnet]

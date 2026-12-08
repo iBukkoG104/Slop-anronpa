@@ -94,7 +94,7 @@ public static class PromptChecks
             RoomDescription = stanza.Description,
             Affordances = stanza.Affordances,
             Present = roster.Skip(1).Take(2).ToList(),
-            Reachable = raggiungibili.Select(r => r.Name).ToList(),
+            Reachable = raggiungibili.Select(r => new RoomRef(dorm.Id, r.Id, r.Name)).ToList(),
         };
 
         string prompt = PromptBuilder.UserPrompt(new CharacterMemory(self.Id), ctx);
@@ -149,7 +149,11 @@ public static class PromptChecks
         RoomDescription = "Acciaio e piastrelle. Il bancone divide la cucina dalla caffetteria.",
         Affordances = Affordance.Weapon | Affordance.Blade | Affordance.Soundproof,
         Present = present ?? Array.Empty<CharacterDefinition>(),
-        Reachable = new[] { "Caffetteria", "Dispensa" },
+        Reachable = new[]
+        {
+            new RoomRef("scuola1", "caffetteria", "Caffetteria"),
+            new RoomRef("scuola1", "dispensa", "Dispensa"),
+        },
         NeedsSynopsis = needsSynopsis,
         FoldFromTurn = 1,
         FoldThroughTurn = 7,

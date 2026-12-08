@@ -35,6 +35,22 @@ public sealed class Participant
 
     /// <summary>Vero quando è nell'atrio col l'ascensore, durante la convergenza.</summary>
     public bool AtElevator { get; set; }
+
+    /// <summary>
+    /// L'ultimo pensiero prodotto da questo personaggio. Torna nel prompt del turno dopo e
+    /// nello stato per Rizzo: è la leva che domina i sensori, e un personaggio che riparte
+    /// ogni turno da zero non ha un movente che duri.
+    /// </summary>
+    public string LastThought { get; set; } = "";
+
+    /// <summary>Dove si trovava e cosa faceva nel turno precedente, in una riga.</summary>
+    public string PreviousNote { get; set; } = "";
+
+    /// <summary>
+    /// Da quanti turni di fila non si muove. Serve a togliere <c>resta</c> dalle opzioni:
+    /// Rizzo ha un bias verso l'inazione, e senza questo ci si pianta in una stanza.
+    /// </summary>
+    public int StillTurns { get; set; }
 }
 
 /// <summary>
@@ -60,6 +76,13 @@ public partial class GameSession : Node
     public string RosterTitle { get; private set; } = "";
     public List<Participant> Participants { get; } = new();
     public List<Floor> Floors { get; private set; } = new();
+
+    /// <summary>
+    /// Cosa ricorda ciascuno. <b>Per personaggio</b>, ed è il motivo per cui il gioco sta in
+    /// piedi: una sola IA muove tutti, quindi se non fosse la memoria a separarli
+    /// l'assassino sarebbe noto al turno dopo.
+    /// </summary>
+    public MemoryBook Memory { get; private set; } = new();
 
     public Phase CurrentPhase { get; set; } = Phase.Exploration;
     public int Chapter { get; set; } = 1;
@@ -88,7 +111,15 @@ public partial class GameSession : Node
     public int AliveCount => Participants.Count(p => p.Alive);
     public int AtElevatorCount => Participants.Count(p => p.Alive && p.AtElevator);
 
-    public override void _Ready() => Instance = this;
+    public override void _Ready()
+    {
+        Instance = this;
+
+        // Le impostazioni si leggono qui, non nella schermata delle Opzioni: altrimenti
+        // chi non l'ha mai aperta gioca coi valori di partenza -- provider sbagliato,
+        // nessun modello -- e ogni chiamata fallisce senza che si capisca perche'.
+        AppSettings.Load();
+    }
 
     /// <summary>
     /// Prepara una partita dal pacchetto scelto: estrae il roster e mette ciascuno nella
@@ -124,6 +155,7 @@ public partial class GameSession : Node
         Participants.Clear();
         SetupLog.Clear();
         ThoughtLog.Clear();
+        Memory = new MemoryBook();
         if (notes != null) SetupLog.AddRange(notes);
         Floors = MapData.BuildFloors(roster);
         CurrentPhase = Phase.Exploration;
