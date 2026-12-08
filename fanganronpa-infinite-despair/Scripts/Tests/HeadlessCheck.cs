@@ -118,6 +118,10 @@ public partial class HeadlessCheck : Node
         // La memoria dei personaggi: budget di token e distribuzione dei fatti.
         failures += MemoryChecks.Run();
 
+        // Il prompt verso il modello cloud: isolamento fra personaggi, travestimenti,
+        // vocabolario della fase e budget.
+        failures += PromptChecks.Run();
+
         // I due client di rete: forma delle richieste e lettura di risposte registrate,
         // senza bisogno di server attivi né di chiave API.
         failures += ClientChecks.RunOffline();

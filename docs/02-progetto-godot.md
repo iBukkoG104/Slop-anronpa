@@ -411,6 +411,8 @@ componenti esistenti invece di ricrearli.
 | Client Rizzo-Flow | `Core/RizzoClient.cs`, domande tipizzate, seriale, astensioni `null` |
 | Client OpenRouter | `Core/OpenRouterClient.cs`, N chiamate parallele, fallimenti isolati |
 | Selezione del cast | a mano, 6–32 studenti, da più pacchetti insieme, conflitti mostrati |
+| Memoria | `Core/Memory.cs`, ibrida: fatti protetti dalla madre, prosa dal modello |
+| Prompt cloud | `Core/PromptBuilder.cs`, uno per personaggio, isolato e nel budget |
 
 ### La pianta si disegna, non si impacchetta
 
@@ -452,7 +454,6 @@ in particolare nessun segreto.
 
 | # | Cosa | Dove |
 | --- | --- | --- |
-| 2b | **Prompt cloud** — tiene vivo il movente a ogni turno; dipende dalla memoria | nuovo `Core/PromptBuilder.cs` |
 | 5 | **Loop dei turni** — fan-out cloud, fan-in Rizzo, applicazione | `GameSession` |
 | 6 | **Policy dell'intento** — `aggressività × occasione² × pressione^1.5` | nuovo `Core/IntentPolicy.cs` |
 | 7 | **Omicidio, tracce, prove** | nuovo `Core/Evidence.cs` |
@@ -460,8 +461,12 @@ in particolare nessun segreto.
 | 9 | **Convergenza autonoma** + scorta a chi non arriva | `GameSession.SetPhase` |
 | 10 | **Class Trial** — dibattito, prove, voto con doppio controllo | nuova scena |
 
-Fatti: **1** (grafo di adiacenze), **2** (memoria), **2c** (ora: una sola IA, provider a
-scelta) e **4b** (pianta adattiva da 6 a 32 studenti).
+Fatti: **1** (grafo di adiacenze), **2** (memoria, ibrida dal 2026-12-08), **2b** (prompt
+cloud), **2c** (ora: una sola IA, provider a scelta) e **4b** (pianta adattiva da 6 a 32
+studenti).
+
+Il punto 5 è il prossimo, e ora ha tutto ciò che gli serve: `TurnContext` è il suo buco da
+riempire, `PromptBuilder.Build` il suo primo passo, `FoldWithModel` il suo ultimo.
 
 Fuori da questa scaletta: il **redesign completo della UI**, previsto dall'autrice ora che
 la planimetria è chiusa.
@@ -504,7 +509,8 @@ due pacchetti diversi ha id diversi ma è **una persona sola**, e il secondo vie
 
 Stesso principio dell'architettura, applicato al codice: **il cloud interpreta, Rizzo
 quantifica, il madre decide.** Nessuno dei due client decide niente, e nessuno dei due
-costruisce i prompt — quelli dipendono dalla memoria, che è il punto 2.
+costruisce i prompt: quelli li costruisce `PromptBuilder`, che sta in `Core/` perché
+dipende dalla memoria e non dal trasporto.
 
 ### `Core/Llm/` — i provider
 
@@ -551,11 +557,16 @@ Tre differenze che costano un pomeriggio se le si scopre a runtime, e che i test
 **La chiave API non viene mai registrata, né messa in un messaggio d'errore, né restituita da
 un metodo pubblico.** Esiste solo nell'intestazione della richiesta.
 
-`ThoughtParser` interpreta la risposta. `ParseMany` legge i pensieri di tutti i personaggi da
-un'unica risposta — forma a elenco, a dizionario o annidata, con o senza recinto di codice —
-perché è la forma che serve con una sola IA. `ParseOne` scende una scala di ripieghi e
-**l'ultimo gradino non fallisce mai**: il testo intero diventa il pensiero. Un pensiero
-grezzo vale piu' di un turno perso.
+`ThoughtParser` interpreta la risposta. `ParseOne` è la via normale, perché `PromptBuilder`
+manda **una richiesta per personaggio**: una risposta sola per tutto il cast farebbe
+ragionare il modello su ciò che sanno tutti, ed è esattamente la cosa che il gioco non deve
+permettere. `ParseMany` resta per una risposta collettiva — forma a elenco, a dizionario o
+annidata — se un giorno servisse.
+
+`ParseOne` scende una scala di ripieghi e **l'ultimo gradino non fallisce mai**: il testo
+intero diventa il pensiero. Un pensiero grezzo vale piu' di un turno perso. Legge anche il
+campo `sinossi`, presente solo nei turni in cui si compatta la memoria: vuoto è un caso
+normale, e `FoldWithModel` ripiega da sé.
 
 ### `Core/Memory.cs` — la memoria dei personaggi
 
@@ -581,6 +592,26 @@ l'avanzo viene **dichiarato dimenticato**. Dimenticare è il comportamento giust
 personaggio che ricorda ogni corridoio attraversato non è credibile e non entra nel contesto.
 **Le morti non vengono mai piegate via.**
 
+#### Chi scrive la sinossi — ibrido, deciso il 2026-12-08
+
+**La prosa la scrive il modello, la spina dorsale la tiene la madre.** Il perché sta in
+`HANDOFF.md` §7; qui le quattro cose da sapere per usarla.
+
+| | |
+| --- | --- |
+| `Protect(da, a, perché)` | dichiara critica una finestra di turni: i fatti dentro non si piegano **mai**. La chiama la madre quando si scopre un cadavere, via `MemoryBook.ProtectWindow`, che vale anche per le memorie create dopo |
+| `FoldWithModel(sinossi, turno)` | applica la prosa del modello; se è vuota o inservibile **ripiega** su `FoldWithoutModel` e restituisce `false`. Un turno non si perde per una risposta mancata |
+| `ApplySynopsis` | riporta sempre il testo entro `TokenBudget.SynopsisMaxTokens` e rifiuta ciò che è troppo breve per essere un riassunto. La garanzia sul contesto non dipende da chi scrive la prosa |
+| `Render(budget, pinnedFirst: true)` | i fatti protetti davanti ai recenti: va usato in investigazione e al processo |
+
+`NeedsFold` è falso quando non c'è niente di piegabile, anche se la memoria è sopra soglia.
+Senza quella condizione una memoria fatta quasi tutta di fatti protetti chiederebbe una
+sinossi al modello a ogni turno per poi non piegare nulla.
+
+`MemoryFact.Render()` **non stampa gli id** di stanza e piano: sono per il codice, e in un
+prompt sono rumore — le stanze degli studenti si chiamano `stanza-dr-thh-makoto`. Il luogo va
+scritto col suo nome dentro `Text`, come fa `RecordEncounter`.
+
 `MemoryBook` distribuisce i fatti: `Witnessed` solo ai presenti, `Private` a uno solo,
 `Announce` a tutti, `RecordEncounter` genera gli incontri di una stanza.
 
@@ -588,6 +619,45 @@ personaggio che ricorda ogni corridoio attraversato non è credibile e non entra
 > personaggio deve ragionare su ciò che *lui* sa. Se tutti sapessero tutto, l'assassino
 > sarebbe noto al turno dopo e non ci sarebbe nessun processo.
 
+
+### `Core/PromptBuilder.cs` — il prompt verso il modello cloud
+
+**Un personaggio per richiesta.** Il builder non interroga né la mappa né la sessione: riceve
+un `TurnContext` che la madre ha composto, e basta. Non è stile, è sicurezza — ciò che finisce
+nel prompt è esattamente ciò che la madre ha deciso di far vedere a *quel* personaggio, e
+l'asimmetria di informazione non si rompe per distrazione.
+
+```csharp
+var ctx = new TurnContext { Self = def, Phase = ..., RoomName = stanza.Name, ... };
+var req = PromptBuilder.Build(memoria.For(def.Id), ctx);   // -> LlmRequest
+var thought = ThoughtParser.ParseOne(risultato.Text, def.Id);
+if (ctx.NeedsSynopsis) memoria.For(def.Id).FoldWithModel(thought.Sinossi, ctx.Turn);
+```
+
+Il prompt di sistema è identico per tutto il cast nello stesso turno (regole + vocabolario
+della fase + schema JSON); quello utente è il personaggio, la sua memoria e la situazione, in
+quest'ordine perché è l'ordine in cui serve leggerlo.
+
+**Due righe del prompt sono misurate, non scritte a gusto**, e togliendole il gioco si ferma:
+
+- «il pensiero deve contenere un'**INTENZIONE CONCRETA**» — con un pensiero vago l'azione
+  `resta` vince con p = 0.799; con un'intenzione precisa `perquisisci` vince con p = 0.83 e
+  `resta` esce dai primi tre. Un prompt che lascia il modello nel vago produce un cast immobile.
+- «dì cosa ti spinge **ADESSO**» — `forza_motivo` crolla da 0.735 a 0.116 solo cambiando il
+  pensiero, a parità di backstory. Se il movente non torna vivo a ogni turno, nessuno ucciderà
+  mai e non c'è partita.
+
+`uccidi` **non è nel vocabolario**, in nessuna fase: chiederlo a un modello dà p = 0.0006.
+L'omicidio lo decide la policy della madre (punto 6). Il personaggio esprime ostilità a
+parole, e la formula fa il resto.
+
+Altri punti fissi: le affordance arrivano **in parole** («coltelli o lame affilate»), non come
+bandiere; il nome vero di chi è travestito compare **solo** nel suo prompt; `RoomNotes` è la
+cucitura verso le prove (punto 7), che potrà riempirla senza cambiare la forma del prompt.
+
+Verificato in `Scripts/Tests/PromptChecks.cs`, che controlla isolamento fra personaggi,
+travestimenti, vocabolario per fase, budget, e — sulla **planimetria vera**, non su stanze
+inventate dal test — che nessun id della mappa scivoli nel prompt.
 
 ### `Core/RizzoClient.cs`
 
@@ -670,6 +740,12 @@ che non condividono un muro. Una
 stanza nuova va aggiunta al piano giusto, con `ParentId` se è annidata: `MapChecks` rifiuta
 le stanze orfane, i collegamenti a senso unico e i vicoli ciechi. `Cols`/`Rows` sono l'impronta nella
 griglia a 6 unità.
+
+**Cambiare cosa sa e cosa vede un personaggio** — `TurnContext`, che compone la madre. Il
+`PromptBuilder` non va a cercarsi niente da sé: se una cosa non è nel contesto, il
+personaggio non la sa. Il testo delle regole e il vocabolario delle azioni stanno in
+`PromptBuilder.SystemPrompt` e `Vocabulary`, e due di quelle righe sono misurate — vedi la
+sezione del builder prima di toccarle.
 
 **Collegare la simulazione** — `GameSession.StartSimulation` e `SetPhase` sono i due punti
 di innesto. La UI legge solo lo stato, quindi si aggiorna chiamando `Supervision.Refresh()`.

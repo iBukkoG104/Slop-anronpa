@@ -2,16 +2,17 @@
 
 **Danganronpa giocato da modelli di intelligenza artificiale.**
 
-Quindici LLM diversi — per marca, costo e dimensione — vengono rinchiusi in una scuola e
-lasciati liberi di esplorare, parlare, sospettarsi e, se le circostanze lo suggeriscono,
-uccidersi. Nessuno è designato assassino all'inizio: l'omicidio è **emergente**. Dopo la
+Da 6 a 32 personaggi mossi da un'IA vengono rinchiusi in una scuola e lasciati liberi di
+esplorare, parlare, sospettarsi e, se le circostanze lo suggeriscono, uccidersi. Ognuno ha
+una memoria sua: è lì, non nel modello, che sta l'asimmetria di informazione che fa il
+gioco. Nessuno è designato assassino all'inizio: l'omicidio è **emergente**. Dopo la
 scoperta di un cadavere parte l'investigazione a tempo, poi il Class Trial, dove i
 sopravvissuti discutono e votano. Se individuano l'assassino, viene giustiziato solo lui;
 se sbagliano, muoiono tutti gli altri e l'assassino scappa.
 
 ## Come è fatto
 
-Ogni personaggio è mosso da due modelli con ruoli diversi:
+Il cast è mosso da due modelli con ruoli diversi:
 
 ```
    modello cloud (OpenRouter)        Rizzo-Flow (locale)         programma madre (Godot/C#)

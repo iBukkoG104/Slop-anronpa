@@ -16,6 +16,16 @@ public sealed class CharacterThought
     /// <summary>Cosa vorrebbe fare. <b>Un desiderio, non una decisione:</b> decide il madre.</summary>
     public string Intenzione { get; init; } = "";
 
+    /// <summary>
+    /// La sinossi della memoria a lungo termine, riscritta dal personaggio. Presente solo
+    /// nei turni in cui si compatta, perché solo lì viene chiesta: vedi
+    /// <c>PromptBuilder.SynopsisRequest</c>.
+    ///
+    /// <para>Vuota è un caso normale, non un errore: chi chiama ripiega sul compattamento
+    /// della madre (<c>CharacterMemory.FoldWithModel</c> lo fa da sé).</para>
+    /// </summary>
+    public string Sinossi { get; init; } = "";
+
     /// <summary>Il testo come è arrivato, per i log e per capire cosa è andato storto.</summary>
     public string Raw { get; init; } = "";
 
@@ -145,6 +155,7 @@ public static class ThoughtParser
                 : First(o, "id", "character_id", "personaggio", "character"),
             Pensiero = pensiero,
             Intenzione = First(o, "intenzione", "intention", "intent", "azione_desiderata", "azione"),
+            Sinossi = First(o, "sinossi", "synopsis", "memoria", "riassunto", "summary"),
             Raw = raw,
             Warnings = warnings,
         };
