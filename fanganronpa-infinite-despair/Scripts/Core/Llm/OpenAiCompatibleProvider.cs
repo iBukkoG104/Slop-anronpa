@@ -92,7 +92,23 @@ public class OpenAiCompatibleProvider : LlmProvider
         // Alcuni modelli di ragionamento mettono il testo in "content", altri lo lasciano
         // vuoto e riempiono "reasoning": si accetta quello che c'è.
         string text = FirstString(message, "content");
-        if (text.Length == 0) text = FirstString(message, "reasoning");
+
+        if (text.Length == 0)
+        {
+            string reasoning = FirstString(message, "reasoning");
+
+            // Il caso che conta davvero: il modello ha speso tutto il budget a ragionare e
+            // non è mai arrivato alla risposta. Prendere il ragionamento per buono fa
+            // peggio del guasto: il monologo del personaggio diventa il modello che discute
+            // con sé stesso, in inglese, e sembra che vada tutto bene. Misurato: lfm3 con
+            // 1024 token non risponde mai, con 3000 risponde in JSON pulito.
+            if (reasoning.Length > 0 && FirstString(first, "finish_reason") == "length")
+                return ("", pin, pout,
+                    "il modello ha finito i token mentre ragionava, senza arrivare alla "
+                    + "risposta: alza «token massimi» nelle Opzioni");
+
+            text = reasoning;
+        }
 
         return (text.Trim(), pin, pout, null);
     }

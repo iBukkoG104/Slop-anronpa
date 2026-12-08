@@ -327,12 +327,16 @@ e lo aggiunge dove è interessante — i rapporti, le impressioni — non dove r
 
 **I modelli locali**
 
-- **Un modello di ragionamento piccolo non serve a niente qui.** Con `lfm3` (1,7 B) il campo
-  `content` resta vuoto, la risposta arriva tutta in `reasoning`, e il pensiero del
-  personaggio diventa il ragionamento del modello in inglese («We need to write a
-  first-person monologue of…»). Il provider ripiega su `reasoning` apposta — meglio di
-  niente — ma per giocare serve un modello che risponda in JSON: dei locali installati,
-  `gemma4:12b` o `Qwen3.5`.
+- **Ai modelli di ragionamento 1024 token non bastano.** Con `lfm3` (1,7 B) il campo
+  `content` restava vuoto, la risposta arrivava tutta in `reasoning`, e il pensiero del
+  personaggio diventava il ragionamento del modello in inglese («We need to write a
+  first-person monologue of…»). Non è il modello a essere inadatto: **spende tutto il budget
+  a ragionare e non arriva mai alla risposta.** Misurato: a 1024 token non risponde mai, a
+  3000 risponde in JSON pulito e in italiano. Il valore sta in Opzioni → «token massimi»,
+  di partenza 1024.
+- Il provider ripiega su `reasoning` quando `content` è vuoto, ma **solo se la risposta è
+  finita**: se si è fermata per esaurimento token è un guasto dichiarato, non un pensiero.
+  Spacciare il ragionamento per monologo è peggio di un errore, perché sembra funzionare.
 - **Tempi misurati** su questa macchina (RX 6650 XT, Rizzo già in VRAM): ~47 s per 6
   pensieri con `lfm3`, cioè ~8 s a personaggio. Le richieste sono parallele ma Ollama le
   serializza comunque.

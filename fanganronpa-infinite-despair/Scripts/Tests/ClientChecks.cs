@@ -353,6 +353,25 @@ public static class ClientChecks
         Check(inline.InlineError == "rate limited",
             "OpenAI: un errore nel corpo di una 200 viene riconosciuto, non scambiato per risposta vuota");
 
+        // I modelli di ragionamento locali: il testo arriva in "reasoning" e "content" resta
+        // vuoto. Finché la risposta è finita, va presa; se invece si è fermata per esaurimento
+        // di token, il ragionamento NON è la risposta e va detto, altrimenti il monologo del
+        // personaggio diventa il modello che discute con sé stesso e sembra tutto a posto.
+        var ragiona = OpenAiCompatibleProvider.ParseBodyFor("""
+        {"choices":[{"finish_reason":"stop",
+                     "message":{"role":"assistant","content":"","reasoning":"Scappo."}}]}
+        """);
+        Check(ragiona.Text == "Scappo." && ragiona.InlineError == null,
+            "OpenAI: un modello di ragionamento che ha finito vale come risposta");
+
+        var troncato = OpenAiCompatibleProvider.ParseBodyFor("""
+        {"choices":[{"finish_reason":"length",
+                     "message":{"role":"assistant","content":"","reasoning":"Dunque, l'utente vuole"}}]}
+        """);
+        Check(troncato.Text.Length == 0 && troncato.InlineError != null
+              && troncato.InlineError.Contains("token"),
+            "OpenAI: un ragionamento troncato è un guasto, non un pensiero");
+
         var ant = AnthropicProvider.ParseBodyFor("""
         {"type":"message","content":[{"type":"thinking","thinking":"..."},
                                      {"type":"text","text":"Devo "},
