@@ -10,3 +10,6 @@ __pycache__/
 
 # Output generato da graphify
 graphify-out/
+
+# Backup locali della documentazione
+docs/*.bak
