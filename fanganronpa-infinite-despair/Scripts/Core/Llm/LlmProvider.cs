@@ -204,15 +204,20 @@ public abstract class LlmProvider : IDisposable
 
             try
             {
+                // Il corpo, non le intestazioni: la chiave API sta solo lì e nel
+                // registro non deve finire mai.
+                string corpo = BuildBody(req).ToJsonString();
+                GameLog.DetailRaw("llm.richiesta", req.Label, corpo);
+
                 using var msg = new HttpRequestMessage(HttpMethod.Post, Endpoint(req))
                 {
-                    Content = new StringContent(
-                        BuildBody(req).ToJsonString(), Encoding.UTF8, "application/json"),
+                    Content = new StringContent(corpo, Encoding.UTF8, "application/json"),
                 };
                 Authenticate(msg, _apiKey);
 
                 using var res = await Http.SendAsync(msg, ct).ConfigureAwait(false);
                 string body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                GameLog.DetailRaw($"llm.risposta.{(int)res.StatusCode}", req.Label, body);
 
                 if (!res.IsSuccessStatusCode)
                 {

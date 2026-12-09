@@ -26,7 +26,7 @@ public partial class Supervision : Control
 	private string _selectedFloor = MapData.StartFloor;
 
 	private Control _empty = null!, _margin = null!;
-	private Label _chapter = null!, _turn = null!, _alive = null!;
+	private Label _chapter = null!, _turn = null!, _alive = null!, _clock = null!;
 	private Label _phaseTag = null!, _statusDetail = null!;
 	private ProgressBar _statusBar = null!;
 
@@ -88,6 +88,7 @@ public partial class Supervision : Control
 		_chapter      = GetNode<Label>($"{bar}/Chapter/Value");
 		_turn         = GetNode<Label>($"{bar}/Turn/Value");
 		_alive        = GetNode<Label>($"{bar}/Alive/Value");
+		_clock        = GetNode<Label>($"{bar}/Clock/Value");
 		_status       = GetNode<PanelContainer>($"{bar}/Status");
 		_phaseTag     = GetNode<Label>($"{bar}/Status/Row/PhaseTag");
 		_statusBar    = GetNode<ProgressBar>($"{bar}/Status/Row/Bar");
@@ -383,6 +384,7 @@ public partial class Supervision : Control
 		_chapter.Text = _s.Chapter.ToString();
 		_turn.Text = _s.Turn.ToString();
 		_alive.Text = $"{_s.AliveCount}/{_s.Participants.Count}";
+		_clock.Text = $"{_s.ClockHour:00}:00";
 
 		_btnExploration.ThemeTypeVariation   = Variation(Phase.Exploration);
 		_btnInvestigation.ThemeTypeVariation = Variation(Phase.Investigation);

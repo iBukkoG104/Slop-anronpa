@@ -822,6 +822,18 @@ Verificato in `Scripts/Tests/PromptChecks.cs`, che controlla isolamento fra pers
 travestimenti, vocabolario per fase, budget, e — sulla **planimetria vera**, non su stanze
 inventate dal test — che nessun id della mappa scivoli nel prompt.
 
+**L'ora del giorno.** La partita comincia alle 12:00 e ogni turno è un'ora
+(`GameSession.StartHour`, `ClockHour = (12 + Turn - 1) % 24`). `TurnContext.ClockHour` finisce
+nel prompt come «Sono le 22:00», seguito da «un turno è un'ora di gioco: la giornata continua,
+non ricomincia da capo». Senza, il modello leggeva «turno» come «giorno» e si svegliava ogni
+volta. Alle 22:00 e alle 07:00 `GameSession.AnnounceClock()` manda il discorso del preside
+**prima** dei pensieri: è un annuncio normale, quindi entra nella memoria, nella cronaca e a
+video col ritratto (verificato in `LoopChecks.CheckOrario`).
+
+La stessa ora si vede nella barra della supervisione, accanto a capitolo e turno
+(`ORARIO 13:00`): `Supervision.RefreshTopBar` legge `GameSession.ClockHour`, quindi si
+aggiorna a ogni turno senza nessun timer.
+
 ### `Core/TurnLoop.cs` + `Core/RizzoTurn.cs` — il loop dei turni
 
 Un turno ha **tre stadi**, e l'ordine non è un dettaglio.

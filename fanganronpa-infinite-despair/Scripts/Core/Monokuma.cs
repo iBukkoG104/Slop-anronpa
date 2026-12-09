@@ -29,6 +29,16 @@ public static class Monokuma
         + "invece sbagliate, il colpevole si laurea e voi venite tutti spazzati via!\n"
         + "Facile, no? Ora fate conoscenza e regalatemi un po' di sana disperazione!";
 
+    /// <summary>La buonanotte delle 22:00. Annuncio fisso della giornata.</summary>
+    public const string Nightfall =
+        "Buonasera studenti, sono le 22:00 di sera! E' ora di tornare nelle proprie camere "
+        + "e dormire, Buonanotte a tutti!";
+
+    /// <summary>Il buongiorno delle 07:00. Annuncio fisso della giornata.</summary>
+    public const string Morning =
+        "Buongiorno ragazzi! Sono le 7:00 di mattina! Preparatevi a vivere una "
+        + "beeeeelllissima giornata!";
+
     /// <summary>
     /// Il fatto come se lo ricorda un personaggio. In terza persona e descrittivo, mai
     /// un'istruzione al modello: dice cosa ha sentito, non cosa deve fare.

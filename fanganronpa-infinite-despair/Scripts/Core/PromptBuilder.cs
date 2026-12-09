@@ -68,6 +68,12 @@ public sealed record TurnContext
     public int Chapter { get; init; } = 1;
     public int Turn { get; init; } = 1;
 
+    /// <summary>
+    /// L'ora del giorno (0–23). Un turno è un'ora: senza dirlo, il modello legge «turno»
+    /// come «giorno» e i personaggi si svegliano ogni volta.
+    /// </summary>
+    public int ClockHour { get; init; } = GameSession.StartHour;
+
     public string FloorName { get; init; } = "";
     public string RoomName { get; init; } = "";
 
@@ -236,7 +242,7 @@ public static class PromptBuilder
             campi.Add("\"battuta\": \"cosa dici a voce alta a chi è qui con te\"");
 
         if (ctx.NeedsSynopsis)
-            campi.Add("\"sinossi\": \"cosa ti resta dei giorni scorsi\"");
+            campi.Add("\"sinossi\": \"cosa ti resta del tempo passato\"");
 
         sb.AppendLine("{");
         for (int i = 0; i < campi.Count; i++)
@@ -364,13 +370,15 @@ public static class PromptBuilder
         sb.AppendLine();
         sb.AppendLine(ricordi.Length > 0
             ? ricordi
-            : "Niente: è il primo giorno e non è ancora successo nulla.");
+            : "Niente: la partita è appena cominciata e non è ancora successo nulla.");
 
         // --- dove sei ---
         sb.AppendLine();
         sb.AppendLine("== DOVE SEI ==");
         sb.AppendLine();
-        sb.AppendLine($"Capitolo {ctx.Chapter}, turno {ctx.Turn}. {PhaseLine(ctx)}");
+        sb.AppendLine($"Capitolo {ctx.Chapter}, turno {ctx.Turn}. Sono le {ctx.ClockHour:00}:00.");
+        sb.AppendLine("Un turno è un'ora di gioco: la giornata continua, non ricomincia da capo.");
+        sb.AppendLine(PhaseLine(ctx));
         sb.AppendLine();
         sb.AppendLine($"Sei in: {ctx.RoomName} ({ctx.FloorName}).");
 
@@ -427,7 +435,7 @@ public static class PromptBuilder
     public static string SynopsisRequest(TurnContext ctx)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("== COSA TI RESTA DEI GIORNI SCORSI ==");
+        sb.AppendLine("== COSA TI RESTA DEL TEMPO PASSATO ==");
         sb.AppendLine();
         sb.AppendLine("Nel campo \"sinossi\" riscrivi, in prima persona e in 4-8 righe, cosa ti è");
         sb.AppendLine($"rimasto dei turni fra il {ctx.FoldFromTurn} e il {ctx.FoldThroughTurn}, quelli");

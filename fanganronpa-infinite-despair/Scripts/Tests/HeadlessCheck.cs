@@ -19,6 +19,11 @@ public partial class HeadlessCheck : Node
     {
         int failures = 0;
 
+        // Le verifiche avviano decine di partite: senza questo lascerebbero decine di
+        // coppie di file in user://logs/. Chi vuole il registro di una verifica lo
+        // riaccende dove serve, come fa CheckRegistro.
+        GameLog.Enabled = false;
+
         var packages = PackageLoader.ScanPackages();
         GD.Print($"== Pacchetti trovati: {packages.Count}");
         foreach (string e in PackageLoader.LastErrors)

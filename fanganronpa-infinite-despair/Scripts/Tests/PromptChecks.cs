@@ -44,6 +44,7 @@ public static class PromptChecks
         CheckSynopsisRequest();
         CheckVocabulary();
         CheckBudget();
+        CheckOrario();
         CheckRoundTrip();
         CheckRealMap();
 
@@ -314,7 +315,7 @@ public static class PromptChecks
         // Il caso del primo turno: nessuna memoria, e il prompt deve dirlo invece di
         // lasciare un buco.
         string primo = PromptBuilder.UserPrompt(new CharacterMemory("x"), Ctx(self));
-        Check(primo.Contains("primo giorno"), "al primo turno il prompt dice che non è successo niente");
+        Check(primo.Contains("appena cominciata"), "senza memoria il prompt dice che non è successo niente");
 
         // Le affordance arrivano in parole, non come bandiere.
         Check(prompt.Contains("coltelli"), "le affordance sono tradotte in parole");
@@ -333,6 +334,27 @@ public static class PromptChecks
             "le stanze raggiungibili sono elencate");
         Check(!prompt.Contains("Biblioteca"),
             "e nessuna stanza che non sia raggiungibile");
+    }
+
+    // ---------------------------------------------------------------- orologio
+
+    /// <summary>
+    /// Il turno non è un giorno: il prompt porta l'ora del giorno e dice che un turno è
+    /// un'ora. Senza queste due righe il modello si sveglia ogni turno in un giorno nuovo.
+    /// </summary>
+    private static void CheckOrario()
+    {
+        var self = Def("makoto", "Makoto Naegi");
+        var ctx = Ctx(self) with { Turn = 11, ClockHour = 22 };
+
+        string sera = PromptBuilder.UserPrompt(new CharacterMemory(self.Id), ctx);
+        Check(sera.Contains("22:00"), "il prompt dice che ore sono");
+        Check(sera.Contains("Un turno è un'ora"), "e che un turno è un'ora, non un giorno");
+
+        string mattina = PromptBuilder.UserPrompt(
+            new CharacterMemory(self.Id), ctx with { Turn = 20, ClockHour = 7 });
+        Check(mattina.Contains("07:00"), "anche quando è mattina");
+        Check(!sera.Contains("primo giorno"), "e non ricomincia da capo ogni turno");
     }
 
     // ---------------------------------------------------------------- giro completo

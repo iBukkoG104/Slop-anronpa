@@ -175,6 +175,11 @@ public sealed class TurnLoop
         IProgress<TurnProgress>? progress = null, CancellationToken ct = default)
     {
         var report = new TurnReport { Turn = _s.Turn };
+        GameLog.Turn = _s.Turn;
+
+        // Prima che chiunque pensi: l'annuncio delle 22:00 o delle 07:00 è un fatto del
+        // turno, e chi pensa deve trovarlo già nella memoria.
+        _s.AnnounceClock();
 
         var attori = _s.Participants.Where(p => p.Alive).ToList();
         if (attori.Count == 0) return report;
@@ -271,6 +276,10 @@ public sealed class TurnLoop
 
         // ---- 3. l'applicazione, tutta insieme ----
         Apply(report);
+
+        // Dopo Apply: l'azione di chi segue qualcuno si risolve lì, e registrarla prima
+        // vorrebbe dire scrivere una destinazione vuota per chi invece si e' mosso.
+        GameLog.Outcome(report);
 
         _s.Turn++;
         return report;
@@ -536,6 +545,7 @@ public sealed class TurnLoop
             Phase = _s.CurrentPhase,
             Chapter = _s.Chapter,
             Turn = _s.Turn,
+            ClockHour = _s.ClockHour,
             FloorName = floor?.Name ?? "",
             RoomName = room?.Name ?? "",
             RoomDescription = room?.Description ?? "",

@@ -112,6 +112,23 @@ public partial class GameSession : Node
     public int Chapter { get; set; } = 1;
     public int Turn { get; set; } = 1;
 
+    /// <summary>Ora in cui comincia la partita. Un turno equivale a un'ora.</summary>
+    public const int StartHour = 12;
+
+    /// <summary>L'ora del giorno (0–23) a cui si trova la partita in questo turno.</summary>
+    public int ClockHour => (StartHour + Turn - 1) % 24;
+
+    /// <summary>
+    /// Gli appuntamenti fissi della giornata: alle 22:00 e alle 07:00 il preside parla a
+    /// tutti. Lo chiama il loop <b>prima</b> dei pensieri, così chi pensa sa già che ore
+    /// sono e cosa ha appena sentito. È un annuncio normale: memoria, cronaca e ritratto.
+    /// </summary>
+    public void AnnounceClock()
+    {
+        if (ClockHour == 22) Announce(Monokuma.Nightfall);
+        else if (ClockHour == 7) Announce(Monokuma.Morning);
+    }
+
     /// <summary>Turni che mancano al Class Trial. Significativo solo in <see cref="Phase.Investigation"/>.</summary>
     public int TurnsToTrial { get; set; } = 10;
 
@@ -148,6 +165,8 @@ public partial class GameSession : Node
             piu[^1] = v;
             _log = piu;
         }
+
+        GameLog.Voice(v);
     }
 
     /// <summary>L'ultimo pensiero prodotto, o <c>null</c> se non ne è ancora stato prodotto.</summary>
@@ -265,6 +284,11 @@ public partial class GameSession : Node
                 RoomId = roomId,
             });
         }
+
+        // Il registro si apre prima dell'annuncio d'apertura: quello e' la prima voce
+        // della partita, e una cronaca che comincia dal turno 2 non spiega niente.
+        GameLog.Turn = Turn;
+        GameLog.Start(title, Participants);
 
         // Il primo messaggio che riceve chiunque sono le regole, e sono anche il movente:
         // finche' nessuno sa che da qui si esce uccidendo, non c'e' partita. Entra nella

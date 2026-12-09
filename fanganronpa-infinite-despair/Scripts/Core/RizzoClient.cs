@@ -331,6 +331,8 @@ public sealed class RizzoClient : IDisposable
             throw new ArgumentException($"Domanda duplicata nel blocco: \"{duplicate.Key}\".", nameof(questions));
 
         string body = BuildRequestJson(state, questions).ToJsonString();
+        string chi = state["personaggio"]?["nome"]?.ToString() ?? "";
+        GameLog.DetailRaw("rizzo.richiesta", chi, body);
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -355,6 +357,7 @@ public sealed class RizzoClient : IDisposable
             using (resp)
             {
                 string text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                GameLog.DetailRaw($"rizzo.risposta.{(int)resp.StatusCode}", chi, text);
 
                 if (resp.StatusCode == HttpStatusCode.UnprocessableEntity)
                     throw new RizzoException(

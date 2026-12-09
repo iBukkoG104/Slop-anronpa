@@ -51,6 +51,8 @@ public static class LoopChecks
         CheckOptionIds(pkg);
         CheckAfterThoughts(pkg);
         CheckAnnuncio(pkg);
+        CheckOrario(pkg);
+        CheckRegistro(pkg);
 
         GD.Print(_failures == 0 ? "   loop: tutto ok" : $"   loop: {_failures} problemi");
         return _failures;
@@ -86,6 +88,99 @@ public static class LoopChecks
             "chi è morto no");
         Check(s.ThoughtLog[^1].IsAnnouncement && s.ThoughtLog[^1].Who == null,
             "e l'annuncio finisce nella cronaca senza un partecipante che lo dica");
+    }
+
+    /// <summary>
+    /// L'orologio e i due annunci a tempo. Il turno 1 è mezzogiorno e ogni turno è un'ora;
+    /// alle 22:00 e alle 07:00 il preside parla a tutti. È un annuncio normale: cronaca e
+    /// memoria, come quelli mandati a mano.
+    /// </summary>
+    private static void CheckOrario(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+
+        Check(s.ClockHour == 12, "la partita comincia alle 12:00");
+        s.Turn = 11;
+        Check(s.ClockHour == 22, "l'undicesimo turno è le 22:00");
+
+        int prima = s.ThoughtLog.Count;
+        s.AnnounceClock();
+        Check(s.ThoughtLog.Count == prima + 1
+              && s.ThoughtLog[^1].IsAnnouncement
+              && s.ThoughtLog[^1].Text == Monokuma.Nightfall,
+            "alle 22:00 Monokuma manda tutti a dormire");
+        Check(s.Memory.For(s.Participants[0].Character.Id).Facts.Any(f =>
+                  f.Kind == FactKind.Annuncio && f.Text.Contains("22:00")),
+            "e l'annuncio entra nella memoria di tutti");
+
+        s.Turn = 20;
+        Check(s.ClockHour == 7, "il ventesimo turno è le 07:00");
+        s.AnnounceClock();
+        Check(s.ThoughtLog[^1].Text == Monokuma.Morning, "alle 07:00 dà il buongiorno");
+
+        s.Turn = 10;
+        int dopo = s.ThoughtLog.Count;
+        s.AnnounceClock();
+        Check(s.ThoughtLog.Count == dopo, "alle altre ore non annuncia niente");
+
+        s.QueueFree();
+    }
+
+    /// <summary>
+    /// I due registri su file. Quello che conta: che la cronaca abbia le battute, gli
+    /// annunci e i pensieri (marcati, perche' un pensiero non lo sente nessuno) e che ogni
+    /// riga del dettaglio sia JSON valido anche quando ci finisce dentro un corpo non-JSON.
+    /// </summary>
+    private static void CheckRegistro(CharacterPackage pkg)
+    {
+        GameLog.Enabled = true;
+        string dettaglio, cronaca;
+
+        try
+        {
+            var s = NewSession(pkg);          // apre i file e scrive l'annuncio d'apertura
+            dettaglio = GameLog.DetailPath;
+            cronaca = GameLog.StoryPath;
+
+            if (dettaglio.Length == 0) { Check(false, "il registro si apre"); return; }
+
+            var a = s.Participants[0].Character;
+            var b = s.Participants[1].Character;
+
+            var loop = new TurnLoop(s, Thinker("PENSIERO-SEGRETO"),
+                Decider(_ => new() { ["azione"] = "perquisisci" }), new Random(9));
+            loop.RunTurnAsync().GetAwaiter().GetResult();
+
+            s.RecordSpeech(a, b, "BATTUTA-DETTA");
+            GameLog.DetailRaw("prova.non.json", a.Id, "<html>502 Bad Gateway</html>");
+        }
+        finally
+        {
+            GameLog.Stop();
+            GameLog.Enabled = false;
+        }
+
+        string testo = System.IO.File.ReadAllText(cronaca);
+        Check(testo.Contains("BATTUTA-DETTA"), "la cronaca ha le battute");
+        Check(testo.Contains("Monokuma"), "e gli annunci del preside");
+        Check(testo.Contains("(pensa): PENSIERO-SEGRETO"), "e i pensieri, marcati come tali");
+
+        var righe = System.IO.File.ReadAllLines(dettaglio);
+        Check(righe.Length >= 4, "il dettaglio ha una riga per evento");
+        Check(righe.All(r =>
+        {
+            try { JsonNode.Parse(r); return true; }
+            catch (Exception) { return false; }
+        }), "e ogni riga del dettaglio è JSON valido");
+
+        string tutto = string.Join("\n", righe);
+        Check(tutto.Contains("PENSIERO-SEGRETO"), "i pensieri stanno nel dettaglio");
+        Check(tutto.Contains("502 Bad Gateway"), "e un corpo non-JSON ci entra come testo");
+        Check(tutto.Contains("turno.esito") && tutto.Contains("perquisisci"),
+            "e l'azione campionata di ogni personaggio");
+
+        System.IO.File.Delete(dettaglio);
+        System.IO.File.Delete(cronaca);
     }
 
     // ---------------------------------------------------------------- finzioni
