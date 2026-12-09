@@ -333,9 +333,11 @@ e lo aggiunge dove è interessante — i rapporti, le impressioni — non dove r
 
 **I modelli locali**
 
-- **Il modello locale è `slopanronpa:4b`**, creato qui da `qwen3.5:4b` con
-  [`tools/Modelfile`](tools/Modelfile). Il perché, le alternative provate e i tempi stanno
-  in [`docs/03-modello-locale.md`](docs/03-modello-locale.md). In breve: il ragionamento si
+- **Il modello locale è `slopanronpa:9b`**, creato qui da `qwen3.5:9b` con
+  [`tools/Modelfile`](tools/Modelfile). Prima era il 4 B della stessa famiglia: giusto ma
+  generico, e il 9 B costa gli stessi 1,5–2 s a caldo occupando però 5,7 GiB di VRAM. Il
+  perché, le alternative provate e i tempi stanno in
+  [`docs/03-modello-locale.md`](docs/03-modello-locale.md). In breve: il ragionamento si
   spegne con `reasoning_effort: "none"` (lo manda il gioco) e la finestra si allarga a 8192
   con il Modelfile, perché `num_ctx` non passa dall'endpoint compatibile OpenAI e a 4096
   Ollama **tronca in silenzio dall'inizio**, buttando via le regole del prompt.

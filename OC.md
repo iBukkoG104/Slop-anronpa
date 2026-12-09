@@ -112,8 +112,30 @@ File toccati:
   con la chiave sbagliata OpenCode non passava `GODOT_PATH`, il server partiva con
   `/usr/bin/godot` (non-mono) e nessuno script C# veniva caricato.
 
-## Verifiche eseguite
+### 7. Modello locale: dal 4 B al 9 B
 
+`slopanronpa:4b` (base `qwen3.5:4b`) rispondeva sempre nel formato giusto, ma i pensieri
+restavano generici. Provati sul prompt vero del gioco, con gli stessi parametri del
+Modelfile:
+
+- `granite4.2:8b` → 4,7 s a caldo, JSON ok, ma verboso e piatto: scartato.
+- `qwen3.5:9b` → **1,5–2 s a caldo**, JSON ok, pensieri specifici («...se la porta è già
+  una tomba»). Scelto.
+
+Il 9 B sta in 5,7 GiB, `ollama ps` dice `100% GPU`, ma sfratta Rizzo mentre pensa: sonda
+Rizzo 2,59 s contro 0,93 s a scheda libera. Il `ReleaseAsync` prima delle decisioni resta
+la mitigazione. Creato `slopanronpa:9b`, i modelli di prova (`slopanronpa:qwen9b`,
+`slopanronpa:granite8b`) cancellati, e `model_Ollama` in `user://settings.cfg` puntato al
+nuovo modello (backup della vecchia cfg in `/tmp/opencode/settings.cfg.bak`).
+
+File toccati:
+
+- `tools/Modelfile` — `FROM qwen3.5:9b`, stessi `num_ctx`/`num_predict`/`temperature`.
+- `docs/03-modello-locale.md` — tabella dei modelli, confronto sul prompt, VRAM e sonda.
+- `HANDOFF.md` — nome del modello nella sezione dei modelli locali.
+- Config utente (fuori repo): `model_Ollama="slopanronpa:9b"`.
+
+## Verifiche eseguite
 - `dotnet build` → 0 errori, 0 avvisi.
 - `godot-mono --headless res://Scenes/HeadlessCheck.tscn` → **EXIT=0**, `prompt: tutto ok`,
   `loop: tutto ok`, `TUTTO OK`. La costruzione di `Supervision.tscn` (745 nodi) passa dal
@@ -121,6 +143,9 @@ File toccati:
 - Partita vera via server MCP (`run_project` + clic): menu → «Riempi a caso» (15 studenti) →
   «Avvia simulazione» → supervisione a `TURNO 1 / ORARIO 12:00` → «Avanza turno» → a turno
   finito `TURNO 2 / ORARIO 13:00`. Verificato anche con screenshot.
+- Modelli: richiesta vera presa dal registro (`llm.richiesta`, prompt + `response_format`
+  json + `reasoning_effort: none`) rifatta contro Ollama per `slopanronpa:9b` → JSON valido,
+  1,5 s a caldo; `HeadlessCheck` con il 9 B in VRAM → sonda Rizzo 2,59 s, `TUTTO OK`.
 
 ## Limiti noti / prossimi passi
 

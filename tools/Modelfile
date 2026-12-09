@@ -1,5 +1,11 @@
 # Il modello che muove i personaggi di Slop-anronpa.
 #
+# Base: qwen3.5:9b (9 B, Q4_K_M, ~5,7 GiB in VRAM). Il 4 B della stessa famiglia
+# rispondeva giusto e veloce, ma sul prompt vero del gioco restava sul generico
+# («vado al corridoio»); il 9 B aggancia lo stato del personaggio e nomina le cose
+# che ha davanti, con lo stesso JSON valido e 1,5-2 s a caldo. Misure e confronto in
+# docs/03-modello-locale.md.
+#
 # Due aggiustamenti rispetto alla base, tutti e due necessari:
 #
 #  - num_ctx 8192: la finestra di Ollama e' 4096 di partenza, e il prompt di un
@@ -8,7 +14,7 @@
 #  - num_predict 3000: un modello di ragionamento spende il budget a ragionare e non
 #    arriva mai alla risposta. Il gioco spegne il ragionamento con reasoning_effort,
 #    ma il margine serve lo stesso quando chiede anche la sinossi della memoria.
-FROM qwen3.5:4b
+FROM qwen3.5:9b
 PARAMETER num_ctx 8192
 PARAMETER num_predict 3000
 PARAMETER temperature 1.0
