@@ -75,6 +75,9 @@ public sealed class Participant
     /// Rizzo ha un bias verso l'inazione, e senza questo ci si pianta in una stanza.
     /// </summary>
     public int StillTurns { get; set; }
+
+    /// <summary>Cosa porta addosso. Nasce vuoto a ogni partita: un nuovo personaggio non ha niente.</summary>
+    public Inventory Inventory { get; } = new();
 }
 
 /// <summary>
@@ -208,6 +211,23 @@ public partial class GameSession : Node
     public int AliveCount => Participants.Count(p => p.Alive);
     public int AtElevatorCount => Participants.Count(p => p.Alive && p.AtElevator);
 
+    private readonly Dictionary<string, Inventory> _roomItems = new();
+
+    /// <summary>
+    /// Cosa giace in una stanza, per id stanza. Gli id sono unici a scala di edificio — è
+    /// verificato in <c>MapChecks</c> — quindi una chiave sola basta. Si creano al primo
+    /// accesso: una stanza senza oggetti non consuma memoria e la chiave non va pre-dichiarata.
+    /// </summary>
+    public Inventory ItemsIn(string roomId)
+    {
+        if (!_roomItems.TryGetValue(roomId, out var inv))
+        {
+            inv = new Inventory();
+            _roomItems[roomId] = inv;
+        }
+        return inv;
+    }
+
     public override void _Ready()
     {
         Instance = this;
@@ -253,6 +273,7 @@ public partial class GameSession : Node
         SetupLog.Clear();
         lock (_logLock) _log = System.Array.Empty<SpokenThought>();
         Memory = new MemoryBook();
+        _roomItems.Clear();
         if (notes != null) SetupLog.AddRange(notes);
         Floors = MapData.BuildFloors(roster);
         CurrentPhase = Phase.Exploration;

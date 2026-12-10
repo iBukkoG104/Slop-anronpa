@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Fanganronpa.Data;
 
@@ -27,6 +28,14 @@ public partial class Marker : VBoxContainer
 	private Label _initials = null!;
 	private Label _name = null!;
 
+	/// <summary>Tasto destro sul segnalino, con la posizione in coordinate viewport.
+	/// Lo chiama chi ha la scena, per aprire il menu degli strumenti dell'alunno.</summary>
+	public Action<Vector2>? OnRightClick;
+
+	/// <summary>Il segnale si collega una volta sola: <c>_Ready</c> corre due volte, a mano
+	/// in <see cref="Create"/> e da Godot quando il segnalino entra nell'albero.</summary>
+	private bool _wired;
+
 	public override void _Ready()
 	{
 		_frame = GetNode<PanelContainer>("Frame");
@@ -34,6 +43,27 @@ public partial class Marker : VBoxContainer
 		_portrait = GetNode<TextureRect>("Frame/Fill/Portrait");
 		_initials = GetNode<Label>("Frame/Fill/Initials");
 		_name = GetNode<Label>("NameLabel");
+
+		if (_wired) return;
+		_wired = true;
+
+		// Il tasto destro sul segnalino apre il menu dell'alunno: i figli non devono
+		// mangiare l'evento, quindi passano tutto al segnalino che lo rimanda in alto.
+		_portrait.MouseFilter = MouseFilterEnum.Ignore;
+		_initials.MouseFilter = MouseFilterEnum.Ignore;
+		_name.MouseFilter = MouseFilterEnum.Ignore;
+		_fill.MouseFilter = MouseFilterEnum.Pass;
+		GuiInput += OnGuiInput;
+		_frame.GuiInput += OnGuiInput;
+	}
+
+	private void OnGuiInput(InputEvent e)
+	{
+		// La posizione dell'evento, non quella del cursore di sistema: con gli eventi
+		// sintetici (server MCP, replay) il cursore di sistema sta dove l'ha lasciato
+		// l'ultima mossa fisica, e il menu atterrerà nel posto sbagliato.
+		if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } click)
+			OnRightClick?.Invoke(GetGlobalRect().Position + click.Position);
 	}
 
 	/// <summary>Crea un segnalino pronto all'uso.</summary>

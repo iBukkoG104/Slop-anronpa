@@ -133,6 +133,12 @@ public partial class HeadlessCheck : Node
         // La finestra dei pensieri: BBCode messo al sicuro e nomi colorati giusti.
         failures += ThoughtChecks.Run();
 
+        // L'inventario dei personaggi: cosa entra, cosa esce, e che non si mescoli.
+        failures += InventoryChecks.Run();
+
+        // Il menu «genera oggetto»: catalogo senza id doppi, clamp dentro lo schermo.
+        failures += MenuChecks.Run();
+
         // I due client di rete: forma delle richieste e lettura di risposte registrate,
         // senza bisogno di server attivi né di chiave API.
         failures += ClientChecks.RunOffline();
@@ -168,6 +174,15 @@ public partial class HeadlessCheck : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             int nodes = CountNodes(inst);
             GD.Print($"   {path.GetFile(),-22} costruita: {nodes} nodi");
+
+            // I menu si verificano mentre la supervisione è in albero: dopo, le celle
+            // sono già liberate e non ci sarebbe più nulla da guardare.
+            if (path == "res://Scenes/Supervision.tscn")
+            {
+                failures += CheckRoomMenu(inst);
+                failures += CheckStudentMenu(inst);
+            }
+
             inst.QueueFree();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
@@ -244,6 +259,117 @@ public partial class HeadlessCheck : Node
             ? "   pianta: nessuna stanza si accavalla a schermo"
             : $"   pianta: {problemi} sovrapposizioni a schermo");
         return problemi;
+    }
+
+    /// <summary>
+    /// Il menu contestuale di una stanza, sulla scena vera: costruito, montato, popolato
+    /// dal catalogo. Non simulate il mouse — non serve, e il tasto destro lo gioca
+    /// l'autrice — si apre da codice e si guarda cosa è uscito.
+    /// </summary>
+    private int CheckRoomMenu(Node supervisionNode)
+    {
+        var sup = supervisionNode as Supervision;
+        if (sup == null)
+        {
+            GD.Print("!! FALLITO: la scena di supervisione non è Supervision");
+            return 1;
+        }
+
+        // Una stanza qualsiasi: il menu non si cura di quale sia, per la scelta conta il
+        // roomId che la schermata gli passa all'apertura.
+        var room = GameSession.Instance?.Floors.FirstOrDefault()?.Rooms.FirstOrDefault();
+        if (room == null)
+        {
+            GD.Print("!! FALLITO: nessuna stanza da cui aprire il menu");
+            return 1;
+        }
+
+        sup.ShowRoomMenu(room, new Vector2(640, 360));
+        var menu = supervisionNode.FindChild("RoomMenu", true, false) as RoomMenu;
+        if (menu == null)
+        {
+            GD.Print("!! FALLITO: il menu di stanza non si è costruito");
+            return 1;
+        }
+        if (!menu.Visible)
+        {
+            GD.Print("!! FALLITO: il menu di stanza non è visibile dopo l'apertura");
+            return 1;
+        }
+
+        var catalog = menu.FindChild("Catalogo", true, false);
+        if (catalog == null || catalog.GetChildCount() != ItemCatalog.All.Length)
+        {
+            GD.Print($"!! FALLITO: il catalogo nel menu ha "
+                   + $"{catalog?.GetChildCount() ?? -1} voci invece di {ItemCatalog.All.Length}");
+            menu.Hide();
+            return 1;
+        }
+
+        GD.Print("   menu di stanza: costruito, montato e popolato");
+        menu.Hide();
+        return 0;
+    }
+
+    /// <summary>
+    /// Il menu degli strumenti dell'alunno, sulla scena vera: costruito, montato, e la
+    /// finestra d'inventario aperta premendo davvero la voce — i figli della griglia
+    /// devono combaciare con ciò che l'alunno porta.
+    /// </summary>
+    private int CheckStudentMenu(Node supervisionNode)
+    {
+        var sup = supervisionNode as Supervision;
+        var alunno = GameSession.Instance?.Participants.FirstOrDefault();
+        if (sup == null || alunno == null)
+        {
+            GD.Print("!! FALLITO: supervisione o alunno mancanti per il menu studente");
+            return 1;
+        }
+
+        // Il percorso popolato è quello che conta a schermo: due oggetti seminati qui,
+        // due celle attese. Il vuoto lo copre la voce «Inventario vuoto» nella griglia.
+        alunno.Inventory.Add(new Item { Id = "martello", Name = "Martello" });
+        alunno.Inventory.Add(new Item { Id = "livella", Name = "Livella" });
+
+        sup.ShowStudentMenu(alunno, new Vector2(640, 360));
+        var menu = supervisionNode.FindChild("StudentMenu", true, false) as StudentMenu;
+        if (menu == null || !menu.Visible)
+        {
+            GD.Print("!! FALLITO: il menu studente non si è aperto");
+            return 1;
+        }
+
+        var ispeziona = menu.FindChild("Ispeziona", true, false) as Button;
+        if (ispeziona == null)
+        {
+            GD.Print("!! FALLITO: la voce «Ispeziona inventario» non c'è");
+            menu.Hide();
+            return 1;
+        }
+
+        ispeziona.EmitSignal("pressed");
+        var finestra = menu.FindChild("Finestra", true, false);
+        var griglia = menu.FindChild("Griglia", true, false);
+        int celle = griglia?.GetChildCount() ?? -1;
+        int attese = alunno.Inventory.Items.Count;
+        if (finestra == null || finestra is not Control f || !f.Visible || celle != attese)
+        {
+            GD.Print($"!! FALLITO: la finestra d'inventario ha {celle} celle invece di {attese}");
+            menu.Hide();
+            return 1;
+        }
+
+        GD.Print($"   menu alunno: costruito, inventario con {celle} celle");
+        menu.Hide();
+        return 0;
+    }
+
+    private static T? FindNodeOfType<T>(Node root) where T : class
+    {
+        if (root is T hit) return hit;
+        foreach (Node c in root.GetChildren())
+            if (FindNodeOfType<T>(c) is T found) return found;
+        return null;
     }
 
     /// <summary>Verifica l'invariante di identita' su molte estrazioni da un pacchetto.</summary>

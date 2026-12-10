@@ -1,0 +1,445 @@
+{
+  "nota": "Elenco delle stanze per la distribuzione degli oggetti, estratto da Scripts/Core/MapData.cs. Riempi «oggetti» con gli id del catalogo (Core/ItemCatalog.cs), come [\"martello\", \"livella\"]. Una stanza senza la chiave «oggetti» o con lista vuota non genera niente.",
+  "camere_degli_studenti": {
+    "pattern": "stanza-<pacchetto>-<personaggio>",
+    "esempi": [
+      "stanza-dr-thh-kyoko",
+      "stanza-fr-id-karelia"
+    ],
+    "nota": "Una camera per personaggio selezionato, generata all'avvio: sono già attrezzate col kit descritto nella descrizione della stanza; la distribuzione qui sotto può aggiungere oggetti."
+  },
+  "piani": [
+    {
+      "id": "scuola1",
+      "nome": "Scuola · 1°",
+      "stanze": [
+        {
+          "id": "corr1",
+          "nome": "Corridoio"
+        },
+        {
+          "id": "scale1",
+          "nome": "Scale ↑ 2°"
+        },
+        {
+          "id": "palestra",
+          "nome": "Palestra"
+        },
+        {
+          "id": "atriogym",
+          "nome": "Atrio della palestra"
+        },
+        {
+          "id": "mainhall",
+          "nome": "Atrio principale"
+        },
+        {
+          "id": "aula1a",
+          "nome": "Classe 1-A"
+        },
+        {
+          "id": "aula1b",
+          "nome": "Classe 1-B"
+        },
+        {
+          "id": "bagnof1",
+          "nome": "Bagno [F]"
+        },
+        {
+          "id": "bagnom1",
+          "nome": "Bagno [M]"
+        },
+        {
+          "id": "infermeria",
+          "nome": "Infermeria"
+        },
+        {
+          "id": "monoshop",
+          "nome": "MonoShop"
+        },
+        {
+          "id": "av",
+          "nome": "Sala A/V"
+        },
+        {
+          "id": "corrdorm",
+          "nome": "Passaggio ai dormitori"
+        },
+        {
+          "id": "sgabuzzino",
+          "nome": "Sgabuzzino"
+        },
+        {
+          "id": "atrioascensore",
+          "nome": "Atrio dell'ascensore"
+        }
+      ]
+    },
+    {
+      "id": "scuola2",
+      "nome": "Scuola · 2°",
+      "stanze": [
+        {
+          "id": "corr2",
+          "nome": "Corridoio"
+        },
+        {
+          "id": "scale2giu",
+          "nome": "Scale ↓ 1°"
+        },
+        {
+          "id": "libreria",
+          "nome": "Libreria"
+        },
+        {
+          "id": "archivio",
+          "nome": "Archivio"
+        },
+        {
+          "id": "aula2a",
+          "nome": "Classe 2-A"
+        },
+        {
+          "id": "aula2b",
+          "nome": "Classe 2-B"
+        },
+        {
+          "id": "salalettura",
+          "nome": "Sala di lettura"
+        },
+        {
+          "id": "bagnof2",
+          "nome": "Bagno [F]"
+        },
+        {
+          "id": "bagnom2",
+          "nome": "Bagno [M]"
+        },
+        {
+          "id": "segreta2",
+          "nome": "Stanza segreta"
+        },
+        {
+          "id": "informatica",
+          "nome": "Aula informatica"
+        },
+        {
+          "id": "lingue",
+          "nome": "Aula di lingue"
+        },
+        {
+          "id": "profs",
+          "nome": "Sala professori"
+        },
+        {
+          "id": "scale2su",
+          "nome": "Scale ↑ 3°"
+        }
+      ]
+    },
+    {
+      "id": "scuola3",
+      "nome": "Scuola · 3°",
+      "stanze": [
+        {
+          "id": "corr3",
+          "nome": "Corridoio"
+        },
+        {
+          "id": "scale3giu",
+          "nome": "Scale ↓ 2°"
+        },
+        {
+          "id": "atriopiscina",
+          "nome": "Atrio della piscina"
+        },
+        {
+          "id": "spogf",
+          "nome": "Spogliatoio [F]"
+        },
+        {
+          "id": "spogm",
+          "nome": "Spogliatoio [M]"
+        },
+        {
+          "id": "piscina",
+          "nome": "Piscina"
+        },
+        {
+          "id": "recroom",
+          "nome": "Sala ricreazione"
+        },
+        {
+          "id": "bagnof3",
+          "nome": "Bagno [F]"
+        },
+        {
+          "id": "bagnom3",
+          "nome": "Bagno [M]"
+        },
+        {
+          "id": "aula3a",
+          "nome": "Classe 3-A"
+        },
+        {
+          "id": "aula3b",
+          "nome": "Classe 3-B"
+        },
+        {
+          "id": "sauna",
+          "nome": "Sauna"
+        },
+        {
+          "id": "magazzinosport",
+          "nome": "Magazzino sportivo"
+        },
+        {
+          "id": "lavanderia3",
+          "nome": "Stireria"
+        },
+        {
+          "id": "scale3su",
+          "nome": "Scale ↑ 4°"
+        }
+      ]
+    },
+    {
+      "id": "scuola4",
+      "nome": "Scuola · 4°",
+      "stanze": [
+        {
+          "id": "corr4",
+          "nome": "Corridoio"
+        },
+        {
+          "id": "scale4giu",
+          "nome": "Scale ↓ 3°"
+        },
+        {
+          "id": "aulamusica",
+          "nome": "Aula musicale"
+        },
+        {
+          "id": "chimica",
+          "nome": "Laboratorio di chimica"
+        },
+        {
+          "id": "depositochimico",
+          "nome": "Deposito reagenti"
+        },
+        {
+          "id": "fisica",
+          "nome": "Aula di fisica"
+        },
+        {
+          "id": "bagnof4",
+          "nome": "Bagno [F]"
+        },
+        {
+          "id": "bagnom4",
+          "nome": "Bagno [M]"
+        },
+        {
+          "id": "aula4a",
+          "nome": "Classe 4-A"
+        },
+        {
+          "id": "aula4b",
+          "nome": "Classe 4-B"
+        },
+        {
+          "id": "aulaarte",
+          "nome": "Aula d'arte"
+        },
+        {
+          "id": "depositoarte",
+          "nome": "Deposito d'arte"
+        },
+        {
+          "id": "scale4su",
+          "nome": "Scale ↑ 5°"
+        }
+      ]
+    },
+    {
+      "id": "scuola5",
+      "nome": "Scuola · 5°",
+      "stanze": [
+        {
+          "id": "corr5",
+          "nome": "Corridoio"
+        },
+        {
+          "id": "scale5giu",
+          "nome": "Scale ↓ 4°"
+        },
+        {
+          "id": "biolab",
+          "nome": "Laboratorio di biologia (obitorio)"
+        },
+        {
+          "id": "giardino",
+          "nome": "Giardino botanico"
+        },
+        {
+          "id": "dojo",
+          "nome": "Dojo"
+        },
+        {
+          "id": "uffici",
+          "nome": "Uffici"
+        },
+        {
+          "id": "preside",
+          "nome": "Ufficio del preside"
+        },
+        {
+          "id": "datacenter",
+          "nome": "Sala server"
+        },
+        {
+          "id": "controllomonokuma",
+          "nome": "Sala di controllo"
+        },
+        {
+          "id": "archiviostudenti",
+          "nome": "Archivio riservato"
+        }
+      ]
+    },
+    {
+      "id": "dorm1",
+      "nome": "Dormitori · 1°",
+      "stanze": [
+        {
+          "id": "corrdorm1",
+          "nome": "Corridoio"
+        },
+        {
+          "id": "caffetteria",
+          "nome": "Caffetteria"
+        },
+        {
+          "id": "cucina",
+          "nome": "Cucina"
+        },
+        {
+          "id": "dispensa",
+          "nome": "Dispensa"
+        },
+        {
+          "id": "lavanderia",
+          "nome": "Lavanderia"
+        },
+        {
+          "id": "magazzino",
+          "nome": "Magazzino"
+        },
+        {
+          "id": "salacomune",
+          "nome": "Sala comune"
+        },
+        {
+          "id": "bagnofd1",
+          "nome": "Bagno [F]"
+        },
+        {
+          "id": "bagnomd1",
+          "nome": "Bagno [M]"
+        },
+        {
+          "id": "spogterme",
+          "nome": "Spogliatoio delle terme"
+        },
+        {
+          "id": "terme",
+          "nome": "Terme"
+        },
+        {
+          "id": "inceneritore",
+          "nome": "Discarica e inceneritore"
+        },
+        {
+          "id": "scaledorm",
+          "nome": "Scale ↕ 2°"
+        },
+        {
+          "id": "corrscuola",
+          "nome": "Passaggio alla scuola"
+        },
+        {
+          "id": "ripostiglio",
+          "nome": "Ripostiglio"
+        },
+        {
+          "id": "atriocamere",
+          "nome": "Atrio delle camere"
+        },
+        {
+          "id": "corrcamere",
+          "nome": "Corridoio delle camere"
+        }
+      ]
+    },
+    {
+      "id": "dorm2",
+      "nome": "Dormitori · 2°",
+      "stanze": [
+        {
+          "id": "corrdorm2",
+          "nome": "Corridoio crollato"
+        },
+        {
+          "id": "scaledorm2",
+          "nome": "Scale ↕ 1°"
+        },
+        {
+          "id": "armadietti",
+          "nome": "Stanza degli armadietti"
+        },
+        {
+          "id": "stanzadistrutta",
+          "nome": "Camera distrutta"
+        },
+        {
+          "id": "alacrollata",
+          "nome": "Ala crollata"
+        },
+        {
+          "id": "bagnofd2",
+          "nome": "Bagno [F]"
+        },
+        {
+          "id": "bagnomd2",
+          "nome": "Bagno [M]"
+        },
+        {
+          "id": "headmaster",
+          "nome": "Stanza dell'headmaster"
+        },
+        {
+          "id": "segretahm",
+          "nome": "Stanza segreta"
+        },
+        {
+          "id": "depositod2",
+          "nome": "Deposito"
+        }
+      ]
+    },
+    {
+      "id": "basement",
+      "nome": "Sottosuolo",
+      "stanze": [
+        {
+          "id": "ascensore",
+          "nome": "Ascensore"
+        },
+        {
+          "id": "processo",
+          "nome": "Aula del Processo"
+        }
+      ]
+    }
+  ]
+}

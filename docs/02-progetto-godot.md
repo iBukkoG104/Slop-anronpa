@@ -416,6 +416,8 @@ componenti esistenti invece di ricrearli.
 | Selezione del cast | a mano, 6–32 studenti, da più pacchetti insieme, conflitti mostrati |
 | Memoria | `Core/Memory.cs`, ibrida: fatti protetti dalla madre, prosa dal modello |
 | Prompt cloud | `Core/PromptBuilder.cs`, uno per personaggio, isolato e nel budget |
+| Inventario | `Core/Inventory.cs`, per personaggio e per stanza; catalogo in `Core/ItemCatalog.cs` |
+| Menu di stanza | tasto destro sulla pianta → «Genera oggetto», clampato dentro lo schermo |
 
 ### La pianta si disegna, non si impacchetta
 
@@ -431,6 +433,48 @@ Da qui il controllo che rende la planimetria verificabile: **ogni passaggio fra 
 dello stesso piano deve corrispondere a un muro in comune.** Una porta fra stanze che non
 confinano non esiste. È il test che ha trovato subito un difetto vero nel disegno nuovo —
 l'ala notte era attaccata al corridoio principale nel grafo ma stava altrove sul foglio.
+
+### Oggetti: catalogo, depositi, menu di generazione
+
+Gli oggetti sono in `Core/Inventory.cs` (`Item`: id stabile + nome leggibile; `Inventory`:
+aggiungi/togli/c'è/descrivi). Ciascun personaggio porta il suo in `Participant.Inventory`,
+nasce vuoto a ogni partita. Le copie dello stesso id sono ammesse: due martelli sono due
+martelli, e `Remove` ne toglie una alla volta, restituendo `Item?` (`null` se non c'è).
+
+Ciò che giace **nelle stanze** sta in `GameSession.ItemsIn(roomId)`, un inventario per
+stanza creato al primo accesso e svuotato a ogni nuova partita. Gli id di stanza sono
+unici a scala di edificio — verificato in `MapChecks` — quindi una chiave sola basta.
+
+Il catalogo degli oggetti esistenti è `Core/ItemCatalog.cs`: un elenco fisso, non una
+generazione casuale, perché l'id è la chiave con cui la madre verificherà precondizioni
+(`Affordance`) e poi le prove; un oggetto inventato a runtime non ha precondizioni
+verificabili. Quando l'autrice passerà la lista completa, qui si aggiungono righe. La
+lista delle stanze su cui distribuire sta in `docs/stanze.json` (authoring: le camere
+degli studenti hanno id `stanza-<pacchetto>-<personaggio>`, nascono a runtime).
+
+**Tasto destro su una stanza della pianta** apre il menu di `UI/RoomMenu.cs`: una voce,
+«Genera oggetto», che apre il catalogo; si sceglie, l'oggetto atterra nella stanza, il
+contatore `×N` accanto al nome e «In stanza: …» nel tooltip lo dicono, e la pianta si
+ridisegna. La posizione è *fermata dentro lo schermo* (`ClampToScreen`, puro, verificato
+in `MenuChecks`): col cursore ai bordi il menu rientra invece di tagliarsi.
+
+> **Il menu è un Control nella scena, non un popup.** I popup di Godot, mentre sono
+> aperti, si prendono tutto l'input: né `_Input` né il segnale `WindowInput` vedono un
+> clic fuori, e con gli eventi sintetici (server MCP) finisce nel nulla — misurato. Qui
+> il menu è un Control trasparente a tutta schermata con il pannello sopra: il clic
+> fuori colpisce il fondo, che chiude; il clic su una voce genera. Il menu lo possiede
+> `Supervision` (`ShowRoomMenu`), non la cella — una cella si ricostruisce a ogni
+> refresh, e un menu figlio della cella morirebbe con lei. Dalla sola stanza id esiste
+> anche `ShowRoomMenu(roomId, pos)`, la via degli strumenti esterni.
+
+> Trappola di `RoomCell`: `_Ready` corre **due volte** — a mano in `Create`, da Godot
+> quando la cella entra nell'albero. `GetNode` ridondante non fa danno, ma un `+=` su un
+> segnale si collegherebbe due volte; il collegamento è difeso da un flag.
+
+Verifica: `MenuChecks` (catalogo senza id doppi, clamp ai bordi) più `CheckRoomMenu` su
+scena vera (menu costruito, montato e popolato). Dal vivo via MCP, con eventi consegnati
+alla pipeline GUI con `push_input` (il vero percorso del clic): apertura, chiusura col
+clic sinistro fuori, catalogo, generazione di un martello con `×1` sulla stanza.
 
 ### `Scenes/Options.tscn` — la schermata opzioni
 

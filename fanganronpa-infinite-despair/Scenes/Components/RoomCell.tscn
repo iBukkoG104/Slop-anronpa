@@ -31,6 +31,12 @@ layout_mode = 2
 theme_type_variation = &"LabelAmber"
 text = "▮"
 
+[node name="Items" type="Label" parent="Body/Head"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"LabelDim"
+text = "×0"
+
 [node name="Spacer" type="Control" parent="Body"]
 layout_mode = 2
 size_flags_vertical = 3

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Godot;
@@ -140,6 +141,11 @@ public partial class Supervision : Control
 	}
 
 	/// <summary>
+	/// Un clic sinistro fuori dal menu di stanza lo chiude: è il modo di dir «ho sbagliato»
+	/// senza dover scegliere qualcosa. Va intercettato qui, prima della GUI, e la pressione
+	/// <b>dentro</b> il menu non si tocca — quella è una voce che si sceglie.
+	/// </summary>
+	/// <summary>
 	/// Fa girare un turno vero: i pensieri al modello configurato, le decisioni a
 	/// Rizzo-Flow, e l'applicazione al mondo.
 	///
@@ -147,6 +153,108 @@ public partial class Supervision : Control
 	/// inferenza locale -- quindi il pulsante si spegne mentre gira e la finestra dei
 	/// pensieri si riempie man mano che arrivano, invece di restare ferma fino alla fine.</para>
 	/// </summary>
+	// ---------------------------------------------------------------- menu di stanza
+
+	private RoomMenu? _roomMenu;
+	private StudentMenu? _menuAlunno;
+
+	/// <summary>La stanza su cui il menu è aperto: la scelta dell'oggetto atterra lì.</summary>
+	private Room _menuRoom = null!;
+
+	/// <summary>Le celle della pianta corrente, con la loro stanza: serve a trovare
+	/// quale stanza sta sotto il cursore quando il tasto destro arriva dal fondo del menu
+	/// (il menu mangia l'evento prima che la cella lo veda).</summary>
+	private readonly List<(Control Cella, Room Stanza)> _cellePianta = new();
+
+	/// <summary>
+	/// Apre il menu di stanza sulla pianta. Lo possiede la schermata, non la cella: una
+	/// cella si ricostruisce a ogni refresh, e un menu figlio della cella morirebbe con lei.
+	/// La scelta dell'oggetto lo chiude, mette l'oggetto nella stanza e ridisegna.
+	/// Pubblico perché lo verifica la scena senza simulare il mouse.
+	/// </summary>
+	public void ShowRoomMenu(Room room, Vector2 cursor)
+	{
+		_menuRoom = room;
+		_roomMenu ??= RoomMenu.Create(item =>
+		{
+			_s.ItemsIn(_menuRoom.Id).Add(item);
+			Refresh();
+		});
+		if (_roomMenu.GetParent() == null)
+		{
+			AddChild(_roomMenu);
+			_roomMenu.OnOutsideRightClick = pos =>
+			{
+				var stanza = RoomAt(pos);
+				if (stanza != null) ShowRoomMenu(stanza, pos);
+				else _roomMenu.Hide();
+			};
+		}
+		_roomMenu.Open(room, cursor, GetViewport().GetVisibleRect());
+	}
+
+	/// <summary>La stanza disegnata sotto il punto, o <c>null</c>. Le celle non si muovono
+	/// finché la pianta non si ridisegna, quindi il rettangolo salvato al refresh basta.</summary>
+	private Room? RoomAt(Vector2 pos)
+	{
+		foreach (var (cella, stanza) in _cellePianta)
+			if (cella.GetGlobalRect().HasPoint(pos))
+				return stanza;
+		return null;
+	}
+
+	/// <summary>
+	/// Come sopra, ma dalla sola stanza id: è la via che usano gli strumenti da fuori
+	/// (server MCP, verifiche), che non hanno un <see cref="Room"/> in mano.
+	/// </summary>
+	public void ShowRoomMenu(string roomId, Vector2 cursor)
+	{
+		var room = _s.Floors.SelectMany(f => f.Rooms).FirstOrDefault(r => r.Id == roomId);
+		if (room != null) ShowRoomMenu(room, cursor);
+	}
+
+	/// <summary>
+	/// Apre il menu degli strumenti dell'alunno sul cursore, con la finestra
+	/// dell'inventario pronta a aprirsi alla voce «Ispeziona inventario». Posseduto
+	/// dalla schermata, come il menu di stanza.
+	/// </summary>
+	public void ShowStudentMenu(Participant alunno, Vector2 cursor)
+	{
+		_menuAlunno ??= StudentMenu.Create();
+		if (_menuAlunno.GetParent() == null)
+		{
+			AddChild(_menuAlunno);
+			_menuAlunno.OnOutsideRightClick = pos =>
+			{
+				var qui = StudentAt(pos);
+				if (qui != null) ShowStudentMenu(qui, pos);
+				else _menuAlunno.Hide();
+			};
+		}
+		_menuAlunno.Open(alunno, cursor, GetViewport().GetVisibleRect());
+	}
+
+	/// <summary>L'alunno il cui segnalino sta sotto il punto, o <c>null</c>. I segnalini
+	/// non si muovono finché la pianta non si ridisegna, come le celle.</summary>
+	private Participant? StudentAt(Vector2 pos)
+	{
+		foreach (var (cella, _) in _cellePianta)
+		{
+			if (cella is not RoomCell stanza) continue;
+			foreach (var (segnalino, alunno) in stanza.Segnalini)
+				if (segnalino.GetGlobalRect().HasPoint(pos))
+					return alunno;
+		}
+		return null;
+	}
+
+	/// <summary>Come sopra, ma dal solo id del personaggio: la via degli strumenti esterni.</summary>
+	public void ShowStudentMenu(string characterId, Vector2 cursor)
+	{
+		var alunno = _s.Participants.FirstOrDefault(p => p.Character.Id == characterId);
+		if (alunno != null) ShowStudentMenu(alunno, cursor);
+	}
+
 	private async System.Threading.Tasks.Task RunTurnAsync()
 	{
 		if (_running != null) return;
@@ -517,9 +625,12 @@ public partial class Supervision : Control
 		_planCount.Text = here == 1 ? "1 presente" : $"{here} presenti";
 
 		// Ogni stanza va dove dicono le sue coordinate: la griglia si occupa del resto.
+		// ShowRoomMenu: il tasto destro su una cella apre il menu lì; l'elenco delle celle
+		// serve anche a ritrovarle quando il tasto destro arriva dal fondo del menu aperto.
 		var grid = new PlanGrid { SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		_planRows.AddChild(grid);
 		grid.Begin(floor.GridWidth, floor.GridHeight);
+		_cellePianta.Clear();
 
 		foreach (var room in floor.Rooms)
 		{
@@ -529,9 +640,10 @@ public partial class Supervision : Control
 					 && floor.Id == "scuola2" && room.Id == "libreria";
 			bool elevator = room.Elevator && _s.CurrentPhase == Phase.Convergence;
 
-			grid.Place(
-				RoomCell.Create(room, _s.InRoom(floor.Id, room.Id).ToList(), elevator, body),
-				room);
+			var cella = RoomCell.Create(room, _s.InRoom(floor.Id, room.Id).ToList(), elevator, body,
+				ShowRoomMenu, ShowStudentMenu);
+			grid.Place(cella, room);
+			_cellePianta.Add((cella, room));
 		}
 	}
 
