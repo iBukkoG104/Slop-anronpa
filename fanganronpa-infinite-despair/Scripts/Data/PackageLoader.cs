@@ -187,6 +187,7 @@ public static class PackageLoader
             DisplayUltimate = ult,
             SecretUltimate = secretUlt,
             Sex = sex,
+            Eta = Int(root, "age", 16),
             Description = Str(root, "description", ""),
             Backstory = Str(root, "backstory", ""),
             Behaviour = Str(root, "behaviour", ""),
@@ -322,8 +323,19 @@ public static class PackageLoader
             ? v.GetString() ?? fallback
             : fallback;
 
-    private static int Int(JsonElement e, string key, int fallback) =>
-        e.TryGetProperty(key, out var v) && v.TryGetInt32(out int n) ? n : fallback;
+    /// <summary>
+    /// Legge un numero intero, tollerando che arrivi come stringa: i file di personaggio
+    /// li scrive una persona, e «"age": "17"» è normale. Un valore che non si capisce
+    /// torna al fallback. TryGetInt32 lancia su un elemento che non è un numero, quindi
+    /// il tipo va guardato prima di chiedergli il valore.
+    /// </summary>
+    private static int Int(JsonElement e, string key, int fallback)
+    {
+        if (!e.TryGetProperty(key, out var v)) return fallback;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n)) return n;
+        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out int s)) return s;
+        return fallback;
+    }
 
     /// <summary>Legge un array [usato, segreto]; tollera stringa singola o campo assente.</summary>
     private static (string, string) Pair(JsonElement e, string key)

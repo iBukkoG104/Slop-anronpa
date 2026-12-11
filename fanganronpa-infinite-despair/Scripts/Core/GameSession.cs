@@ -47,6 +47,9 @@ public sealed record SpokenThought(CharacterDefinition? Who, string Text, int Tu
 
     /// <summary>A chi e' rivolta la battuta. <c>null</c> per un pensiero o un annuncio.</summary>
     public CharacterDefinition? To { get; init; }
+
+    /// <summary>Vero quando la riga fa parte della chat privata col preside (tasto destro).</summary>
+    public bool Privato { get; init; }
 }
 
 /// <summary>Dove si trova un partecipante e in che stato è.</summary>
@@ -78,6 +81,12 @@ public sealed class Participant
 
     /// <summary>Cosa porta addosso. Nasce vuoto a ogni partita: un nuovo personaggio non ha niente.</summary>
     public Inventory Inventory { get; } = new();
+
+    /// <summary>
+    /// La salute fisica: undici parti del corpo con i propri punti vita e il sangue col
+    /// suo gruppo. Nasce all'avvio della partita, col gruppo sanguigno già pescato.
+    /// </summary>
+    public required Salute Salute { get; init; }
 }
 
 /// <summary>
@@ -208,6 +217,70 @@ public partial class GameSession : Node
             Memory.For(p.Character.Id).Remember(remembered);
     }
 
+    /// <summary>
+    /// Manda un messaggio privato a un solo partecipante, con la voce di Monokuma: finisce
+    /// a video nella cronaca come battuta detta a lui, e nella sola memoria del
+    /// destinatario. È la controparte individuale di <see cref="Announce"/>.
+    ///
+    /// <para>I morti non ricevono niente, come per gli annunci: un ricordo arrivato dopo
+    /// la morte è un alibi falso che nessuno vede di aver creato. A loro resta solo la
+    /// riga in cronaca.</para>
+    /// </summary>
+    /// <param name="to">Il destinatario.</param>
+    /// <param name="text">Il messaggio, parola per parola come lo sente chi ascolta.</param>
+    public void Whisper(Participant to, string text)
+    {
+        AddToLog(new SpokenThought(null, text, Turn, Chapter) { Spoken = true, Privato = true, To = to.Character });
+
+        if (!to.Alive) return;
+
+        // In memoria il succo, col tetto delle battute dette in giro (TurnLoop.Said): un
+        // messaggio lungo di chi guarda non deve rubare lo spazio a ricordi piu' vecchi.
+        // A video invece resta tutto, e con peso massimo: è la volontà di chi guarda.
+        string ricordo = text.Trim();
+        if (ricordo.Length > 180) ricordo = ricordo[..180].TrimEnd() + "…";
+
+        Memory.Private(to.Character.Id, new MemoryFact
+        {
+            Turn = Turn,
+            Chapter = Chapter,
+            Kind = FactKind.Conversazione,
+            Text = $"Monokuma ti ha detto in privato: «{ricordo}»",
+            Weight = 1f,
+        });
+    }
+
+    /// <summary>
+    /// La battuta di risposta a un messaggio privato: il personaggio replica a Monokuma
+    /// fuori dal turno, e la risposta entra nel registro e nella sua memoria, come il
+    /// suo lato di una conversazione. Solo lui la ricorda: è privata.
+    ///
+    /// <para>La chiamata avviene sempre a turno fermo: la schermata non fa partire la
+    /// risposta mentre il turno gira, e il turno non parte finché la risposta non è
+    /// scritta — le due cose toccano le stesse memorie.</para>
+    /// </summary>
+    public void ReceiveReply(Participant chi, string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return;
+
+        AddToLog(new SpokenThought(chi.Character, text, Turn, Chapter) { Spoken = true, Privato = true });
+
+        if (!chi.Alive) return;
+
+        string ricordo = text;
+        if (ricordo.Length > 180) ricordo = ricordo[..180].TrimEnd() + "…";
+
+        Memory.Private(chi.Character.Id, new MemoryFact
+        {
+            Turn = Turn,
+            Chapter = Chapter,
+            Kind = FactKind.Conversazione,
+            Text = $"hai risposto a Monokuma in privato: «{ricordo}»",
+            Weight = 1f,
+        });
+    }
+
     public int AliveCount => Participants.Count(p => p.Alive);
     public int AtElevatorCount => Participants.Count(p => p.Alive && p.AtElevator);
 
@@ -283,6 +356,11 @@ public partial class GameSession : Node
         // La partita comincia con ciascuno nella propria stanza del dormitorio: è il
         // risveglio del primo giorno. Le stanze esistono perché BuildFloors ne ha creata
         // una per partecipante, quindi la corrispondenza è garantita.
+        // Il gruppo sanguigno di ciascuno si pesca qui, una volta per partita: è il dato
+        // che le trasfusioni, quando arriveranno, non potranno inventarsi dopo.
+        var semeSalute = new RandomNumberGenerator();
+        semeSalute.Randomize();
+
         var dorm = FindFloor(MapData.StartFloor);
 
         foreach (var def in roster)
@@ -303,6 +381,7 @@ public partial class GameSession : Node
                 Character = def,
                 FloorId = MapData.StartFloor,
                 RoomId = roomId,
+                Salute = Salute.Nuova(def.Eta, semeSalute),
             });
         }
 

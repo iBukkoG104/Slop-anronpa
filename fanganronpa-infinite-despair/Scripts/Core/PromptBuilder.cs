@@ -324,23 +324,16 @@ public static class PromptBuilder
     // ---------------------------------------------------------------- utente
 
     /// <summary>
-    /// Il messaggio variabile: chi sei, cosa ricordi, dove sei, chi c'è. In questo ordine,
-    /// perché è l'ordine in cui serve leggerlo: l'identità inquadra la memoria, la memoria
-    /// inquadra la situazione.
+    /// Il blocco «chi sei» di un personaggio, per i prompt che non sono un turno: la
+    /// chat privata lo riusa così la persona è identica ovunque. Il travestito sa di
+    /// esserlo — è il suo segreto, e nasconderglielo lo renderebbe un'altra persona.
     /// </summary>
-    public static string UserPrompt(CharacterMemory memory, TurnContext ctx)
+    public static string ChiSei(CharacterDefinition self)
     {
         var sb = new StringBuilder();
-        var self = ctx.Self;
-
-        // --- chi sei ---
-        sb.AppendLine("== CHI SEI ==");
-        sb.AppendLine();
 
         if (self.IsDisguised)
         {
-            // Il travestito sa di esserlo: è il suo segreto, e nasconderglielo lo
-            // renderebbe un'altra persona.
             sb.AppendLine($"Ti chiami {self.TrueName}, ma qui ti presenti come «{self.DisplayName}»");
             sb.AppendLine("e nessuno sa chi sei davvero. Mantenere il travestimento è una tua priorità.");
         }
@@ -358,6 +351,24 @@ public static class PromptBuilder
         if (self.Description.Length > 0) { sb.AppendLine(); sb.AppendLine(self.Description.Trim()); }
         if (self.Backstory.Length > 0) { sb.AppendLine(); sb.AppendLine(self.Backstory.Trim()); }
         if (self.Behaviour.Length > 0) { sb.AppendLine(); sb.AppendLine(self.Behaviour.Trim()); }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Il messaggio variabile: chi sei, cosa ricordi, dove sei, chi c'è. In questo ordine,
+    /// perché è l'ordine in cui serve leggerlo: l'identità inquadra la memoria, la memoria
+    /// inquadra la situazione.
+    /// </summary>
+    public static string UserPrompt(CharacterMemory memory, TurnContext ctx)
+    {
+        var sb = new StringBuilder();
+        var self = ctx.Self;
+
+        // --- chi sei ---
+        sb.AppendLine("== CHI SEI ==");
+        sb.AppendLine();
+        sb.AppendLine(ChiSei(self));
 
         // --- cosa ricordi ---
         // In investigazione e al processo i fatti protetti vengono prima dei recenti: un

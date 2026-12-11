@@ -113,6 +113,7 @@ public partial class Supervision : Control
 		_btnAnnounce = GetNode<Button>($"{bar}/AnnounceButton");
 		_btnAnnounce.Pressed += OpenAnnounce;
 		BuildAnnounceDialog();
+		BuildChat();
 
 		GetNode<Button>($"{bar}/MenuButton").Pressed +=
 			() => GetTree().ChangeSceneToFile(MainMenuScene);
@@ -214,13 +215,14 @@ public partial class Supervision : Control
 	}
 
 	/// <summary>
-	/// Apre il menu degli strumenti dell'alunno sul cursore, con la finestra
-	/// dell'inventario pronta a aprirsi alla voce «Ispeziona inventario». Posseduto
+	/// Apre il menu degli strumenti del character sul cursore, con la finestra
+	/// dell'inventario pronta ad aprirsi al passaggio su «Ispeziona inventario», e la
+	/// chat pronta ad aprirsi alla voce «Invia messaggio privato...». Posseduto
 	/// dalla schermata, come il menu di stanza.
 	/// </summary>
 	public void ShowStudentMenu(Participant alunno, Vector2 cursor)
 	{
-		_menuAlunno ??= StudentMenu.Create();
+		_menuAlunno ??= StudentMenu.Create(alunno => OpenChat(alunno));
 		if (_menuAlunno.GetParent() == null)
 		{
 			AddChild(_menuAlunno);
@@ -483,6 +485,215 @@ public partial class Supervision : Control
 		// scritto chi guarda, in questo momento, e deve comparire adesso.
 		_visible = _s.ThoughtLog.Count;
 		Refresh();
+	}
+
+	// -------------------------------------------------------------- messaggio privato
+
+	private Window _chat = null!;
+	private RichTextLabel _chatLog = null!;
+	private LineEdit _chatInput = null!;
+	private Button _chatInvia = null!;
+	private Participant? _chatCon;
+
+	/// <summary>Vero finché il modello non ha risposto: una battuta alla volta, e il
+	/// turno non parte nel frattempo — la risposta scrive in memoria come scriverebbe lui.</summary>
+	private bool _rispostaInCorso;
+
+	/// <summary>
+	/// La chat con un character: si apre alla voce «Invia messaggio privato...» e resta
+	/// aperta finché non la si chiude — ogni riga parte subito come messaggio privato
+	/// (<see cref="GameSession.Whisper"/>) e la cronaca la mostra man mano. Stessa guardia
+	/// del riquadro degli annunci; la conversazione già inviata si ricarica dal registro
+	/// quando si riapre.
+	/// </summary>
+	private void BuildChat()
+	{
+		_chat = new Window
+		{
+			Title = "Chat privata",
+			Name = "ChatWindow",
+			Visible = false,
+			Size = new Vector2I(520, 420),
+			MinSize = new Vector2I(460, 320),
+		};
+		// Una finestra non eredita il tema della schermata: senza questa riga esce col
+		// grigio di sistema, in mezzo a tutto il resto che e' scuro.
+		_chat.Theme = Theme;
+		_chat.CloseRequested += () => _chat.Hide();
+		AddChild(_chat);
+
+		var corpo = new MarginContainer();
+		// Figlio di una Window non si espande da solo: senza gli anchor pieni il contenuto
+		// resta alla dimensione minima e la conversazione, che non ha minima, sparisce.
+		corpo.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+		foreach (var lato in new[] { "margin_left", "margin_right" })
+			corpo.AddThemeConstantOverride(lato, 10);
+		corpo.AddThemeConstantOverride("margin_top", 8);
+		corpo.AddThemeConstantOverride("margin_bottom", 10);
+		var colonna = new VBoxContainer();
+		colonna.AddThemeConstantOverride("separation", 6);
+
+		colonna.AddChild(new Label
+		{
+			Text = "Solo lui sente: le righe restano tra voi.",
+			ThemeTypeVariation = "LabelH3",
+		});
+
+		_chatLog = new RichTextLabel
+		{
+			Name = "Conversazione",
+			BbcodeEnabled = true,
+			ScrollFollowing = true,
+			SizeFlagsVertical = SizeFlags.ExpandFill,
+			SizeFlagsHorizontal = SizeFlags.ExpandFill,
+		};
+		colonna.AddChild(_chatLog);
+
+		var riga = new HBoxContainer();
+		riga.AddThemeConstantOverride("separation", 6);
+
+		_chatInput = new LineEdit
+		{
+			Name = "Input",
+			PlaceholderText = "Pssst…",
+			SizeFlagsHorizontal = SizeFlags.ExpandFill,
+		};
+		_chatInput.TextSubmitted += _ => SendChat();
+		riga.AddChild(_chatInput);
+
+		_chatInvia = new Button { Name = "Invia", Text = "Manda in privato", Disabled = true };
+		_chatInvia.Pressed += SendChat;
+		riga.AddChild(_chatInvia);
+		colonna.AddChild(riga);
+
+		corpo.AddChild(colonna);
+		_chat.AddChild(corpo);
+
+		// Come per gli annunci: una riga vuota non si manda.
+		_chatInput.TextChanged += newText =>
+			_chatInvia.Disabled = newText.Trim().Length == 0;
+	}
+
+	/// <summary>
+	/// Apre — o sposta — la chat sul character. Quanto già detto in privato si ricarica
+	/// dal registro: tutta la conversazione con lui, dal primo turno.
+	/// </summary>
+	private void OpenChat(Participant to)
+	{
+		_chatCon = to;
+		_chat.Title = $"Chat privata con {to.Character.DisplayName}";
+		RicaricaChat();
+
+		if (_chat.Visible)
+		{
+			_chatInput.GrabFocus();
+			return;
+		}
+		_chat.PopupCentered();
+		_chatInput.GrabFocus();
+	}
+
+	/// <summary>Riscrive la conversazione dal registro: i messaggi privati a lui, dal più vecchio.</summary>
+	/// <summary>Riscrive la conversazione dal registro: chi ha detto cosa, dal più vecchio.
+	/// I messaggi del giocatore parlano con la voce di Monokuma, le risposte col nome
+	/// del personaggio.</summary>
+	private void RicaricaChat()
+	{
+		var sb = new System.Text.StringBuilder();
+		foreach (var v in _s.ThoughtLog)
+		{
+			if (!v.Privato) continue;
+			if (v.Who != _chatCon?.Character && v.To != _chatCon?.Character) continue;
+
+			string colore = ThoughtBox.Hex(v.Who != null
+				? ThoughtBox.NameColor(v.Who)
+				: MonokumaColor);
+			sb.Append($"[b][color={colore}]{ThoughtBox.Escape(v.Speaker)}:[/color][/b] "
+					+ $"«{ThoughtBox.Escape(v.Text)}»\n");
+		}
+
+		_chatLog.Text = sb.Length == 0
+			? "[color=#6c6c80]Ancora niente: la conversazione comincia qui.[/color]"
+			: sb.ToString();
+	}
+
+	/// <summary>Gli scambi in privato con lui, dall'ultimo a ritroso: il contesto della risposta.</summary>
+	private System.Collections.Generic.IReadOnlyList<SpokenThought> Scambi(Participant con) =>
+		_s.ThoughtLog.Where(v => v.Privato && (v.Who == con.Character || v.To == con.Character))
+			.TakeLast(ChatReply.RigheContesto)
+			.ToList();
+
+	/// <summary>
+	/// Manda la riga, con la stessa guardia degli annunci: mai durante un turno, perché
+	/// <c>Whisper</c> scrive in una memoria che i thread delle richieste stanno leggendo.
+	/// </summary>
+	/// <summary>
+	/// Manda la riga e fa rispondere subito il personaggio. Come per gli annunci, mai
+	/// durante un turno: il messaggio e la risposta scrivono in memorie che i thread del
+	/// turno stanno leggendo. E vale anche al contrario: finché la risposta non è
+	/// arrivata, il turno resta spento, perché tocca le stesse memorie a turno fermo.
+	/// </summary>
+	private async void SendChat()
+	{
+		string testo = _chatInput.Text.Trim();
+		if (testo.Length == 0 || _chatCon == null) return;
+
+		if (_running != null)
+		{
+			_statusDetail.Text = "messaggio rimandato: il turno sta girando";
+			return;
+		}
+		if (_rispostaInCorso) return; // una risposta per volta: il bottone è spento comunque
+
+		var destinatario = _chatCon;
+
+		_s.Whisper(destinatario, testo);
+		_chatInput.Text = "";
+		_chatInvia.Disabled = true;
+		RicaricaChat();
+
+		// L'ha scritto chi guarda, in questo momento: deve comparire adesso, non in coda.
+		_visible = _s.ThoughtLog.Count;
+		Refresh();
+
+		// La risposta parte adesso, fuori dal turno. Il turno resta spento finché non è
+		// arrivata: ReceiveReply scrive la memoria del personaggio, e un turno in corso
+		// la starebbe leggendo.
+		_rispostaInCorso = true;
+		_chatInput.Editable = false;
+		_chatInput.PlaceholderText = $"{destinatario.Character.ShortName} sta rispondendo…";
+		_btnTurn.Disabled = true;
+		_btnAnnounce.Disabled = true;
+		try
+		{
+			_cloud ??= AppSettings.CreateProvider();
+			var esito = await ChatReply.AskAsync(destinatario.Character, Scambi(destinatario), _cloud);
+
+			if (!esito.Ok || esito.Text.Trim().Length == 0)
+			{
+				_statusDetail.Text = "il personaggio non ha risposto: "
+					+ (esito.Error ?? "battuta vuota dal modello");
+				return;
+			}
+
+			_s.ReceiveReply(destinatario, esito.Text);
+			RicaricaChat();
+			_visible = _s.ThoughtLog.Count;
+			Refresh();
+		}
+		catch (System.Exception ex)
+		{
+			_statusDetail.Text = "il personaggio non ha risposto: " + ex.Message;
+		}
+		finally
+		{
+			_rispostaInCorso = false;
+			_chatInput.Editable = true;
+			_chatInput.PlaceholderText = "Pssst…";
+			_chatInvia.Disabled = _chatInput.Text.Trim().Length == 0;
+			_btnTurn.Disabled = _running != null;
+			_btnAnnounce.Disabled = _running != null;
+		}
 	}
 
 	// ------------------------------------------------------------------ barra

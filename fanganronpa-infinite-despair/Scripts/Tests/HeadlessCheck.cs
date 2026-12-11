@@ -136,6 +136,10 @@ public partial class HeadlessCheck : Node
         // L'inventario dei personaggi: cosa entra, cosa esce, e che non si mescoli.
         failures += InventoryChecks.Run();
 
+        // La salute fisica: undici parti del corpo, il sangue per età, le soglie del
+        // 30% e del 45% esatte, e il gruppo sanguigno pescato una volta per partita.
+        failures += SaluteChecks.Run();
+
         // Il menu «genera oggetto»: catalogo senza id doppi, clamp dentro lo schermo.
         failures += MenuChecks.Run();
 
@@ -347,7 +351,8 @@ public partial class HeadlessCheck : Node
             return 1;
         }
 
-        ispeziona.EmitSignal("pressed");
+        // Come «Genera oggetto»: la finestra si apre al passaggio del cursore.
+        ispeziona.EmitSignal("mouse_entered");
         var finestra = menu.FindChild("Finestra", true, false);
         var griglia = menu.FindChild("Griglia", true, false);
         int celle = griglia?.GetChildCount() ?? -1;
@@ -359,7 +364,111 @@ public partial class HeadlessCheck : Node
             return 1;
         }
 
-        GD.Print($"   menu alunno: costruito, inventario con {celle} celle");
+        // La voce «Informazioni»: apre la finestra coi dati e la salute del character.
+        // Qui l'alunno è sano: nome giusto e stato «OK».
+        var info = menu.FindChild("Info", true, false) as Button;
+        if (info == null)
+        {
+            GD.Print("!! FALLITO: la voce «Informazioni» non c'è");
+            menu.Hide();
+            return 1;
+        }
+
+        info.EmitSignal("pressed");
+        var informazioni = menu.FindChild("Informazioni", true, false) as Window;
+        var nomeInfo = informazioni?.FindChild("Nome", true, false) as Label;
+        var statoInfo = informazioni?.FindChild("Stato", true, false) as Label;
+        if (informazioni == null || !informazioni.Visible || nomeInfo == null
+            || nomeInfo.Text != alunno.Character.DisplayName
+            || statoInfo == null || statoInfo.Text != "OK")
+        {
+            GD.Print($"!! FALLITO: finestra={informazioni != null} visibile={informazioni?.Visible} "
+                    + $"nome='{nomeInfo?.Text}' atteso='{alunno.Character.DisplayName}' "
+                    + $"stato_null={statoInfo == null} stato='{statoInfo?.Text}'");
+            informazioni?.Hide();
+            menu.Hide();
+            return 1;
+        }
+
+        // Il tasto ✕ del titolo chiude la finestra: un CloseRequested non gestito la
+        // lascerebbe aperta per sempre.
+        informazioni.EmitSignal("close_requested");
+        if (informazioni.Visible)
+        {
+            GD.Print("!! FALLITO: il tasto di chiusura non chiude la finestra");
+            informazioni.Hide();
+            menu.Hide();
+            return 1;
+        }
+
+        informazioni.Hide();
+
+        var messaggio = menu.FindChild("Messaggio", true, false) as Button;
+        if (messaggio == null || messaggio.Disabled != !alunno.Alive)
+        {
+            GD.Print("!! FALLITO: la voce «Invia messaggio privato...» manca o non rispetta la regola dei morti");
+            menu.Hide();
+            return 1;
+        }
+
+        // La chat: alla voce messaggio si apre una finestra che resta aperta, e ogni riga
+        // inviata parte come messaggio privato a lui solo.
+        messaggio.EmitSignal("pressed");
+        var chat = supervisionNode.FindChild("ChatWindow", true, false) as Window;
+        var input = chat?.FindChild("Input", true, false) as LineEdit;
+        var invia = chat?.FindChild("Invia", true, false) as Button;
+        var conversazione = chat?.FindChild("Conversazione", true, false) as RichTextLabel;
+        if (chat == null || input == null || invia == null || conversazione == null || !chat.Visible)
+        {
+            GD.Print("!! FALLITO: la chat privata manca o non si è aperta (finestra, input, invia, conversazione)");
+            chat?.Hide();
+            menu.Hide();
+            return 1;
+        }
+        if (!invia.Disabled)
+        {
+            GD.Print("!! FALLITO: «Manda in privato» è acceso a chat vuota");
+            chat.Hide();
+            menu.Hide();
+            return 1;
+        }
+
+        input.Text = "Prova di chat.";
+        input.EmitSignal("text_changed", input.Text);
+        if (invia.Disabled)
+        {
+            GD.Print("!! FALLITO: «Manda in privato» resta spento con la riga scritta");
+            chat.Hide();
+            menu.Hide();
+            return 1;
+        }
+
+        invia.EmitSignal("pressed");
+        var registro = GameSession.Instance?.ThoughtLog;
+        if (registro == null || registro[^1].Text != "Prova di chat."
+            || registro[^1].To != alunno.Character || !registro[^1].Spoken)
+        {
+            GD.Print("!! FALLITO: la riga di chat non è partita come messaggio privato");
+            chat.Hide();
+            menu.Hide();
+            return 1;
+        }
+        if (!conversazione.Text.Contains("Prova di chat."))
+        {
+            GD.Print("!! FALLITO: la riga inviata non è comparsa nella conversazione");
+            chat.Hide();
+            menu.Hide();
+            return 1;
+        }
+        if (!chat.Visible)
+        {
+            GD.Print("!! FALLITO: la chat si è chiusa da sola dopo l'invio");
+            menu.Hide();
+            return 1;
+        }
+
+        chat.Hide();
+        GD.Print($"   menu character: costruito, inventario con {celle} celle, chat funzionante");
         menu.Hide();
         return 0;
     }

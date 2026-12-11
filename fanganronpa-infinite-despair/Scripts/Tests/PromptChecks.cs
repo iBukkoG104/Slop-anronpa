@@ -47,9 +47,51 @@ public static class PromptChecks
         CheckOrario();
         CheckRoundTrip();
         CheckRealMap();
+        CheckChatReply();
 
         GD.Print(_failures == 0 ? "   prompt: tutto ok" : $"   prompt: {_failures} problemi");
         return _failures;
+    }
+
+    // ---------------------------------------------------------------- chat privata
+
+    /// <summary>
+    /// La richiesta di risposta della chat privata: porta la persona del personaggio
+    /// (lo stesso blocco del turno, travestimento compreso), la conversazione col nome
+    /// di chi parla, e chiede una battuta corta in testo, non in JSON.
+    /// </summary>
+    private static void CheckChatReply()
+    {
+        var chi = new CharacterDefinition
+        {
+            Id = "test", DisplayName = "Junko Enoshima", TrueName = "Junko Enoshima",
+            PackageId = "test",
+        };
+        var scambi = new List<SpokenThought>
+        {
+            new(null, "Ciao Junko, qui Monokuma.", 3, 1) { Spoken = true, Privato = true, To = chi },
+        };
+
+        var req = ChatReply.Build(chi, scambi, "modello-di-prova");
+        Check(req.Model == "modello-di-prova", "la chat usa il modello indicato");
+        Check(req.System.Contains("battuta"), "le istruzioni chiedono una battuta");
+        Check(req.User.Contains("Ti chiami Junko Enoshima"),
+            "il prompt porta la persona del personaggio");
+        Check(req.User.Contains("Monokuma: «Ciao Junko, qui Monokuma.»"),
+            "e la conversazione finora, col nome di chi parla");
+        Check(req.MaxTokens == ChatReply.MaxTokens,
+            "la risposta è corta: è una battuta, non un pensiero");
+        Check(!req.Json, "la risposta è testo, non JSON");
+
+        // Un travestito risponde come si presenta, non col nome vero: il blocco persona
+        // è quello del turno, e deve reggere uguale qui.
+        var travestito = new CharacterDefinition
+        {
+            Id = "mukuro", DisplayName = "Junko Enoshima", TrueName = "Mukuro Ikusaba",
+            PackageId = "test",
+        };
+        Check(ChatReply.Build(travestito, scambi).User.Contains("ti presenti come «Junko Enoshima»"),
+            "il travestito risponde con l'identità presentata");
     }
 
     // ---------------------------------------------------------------- mappa vera

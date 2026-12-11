@@ -41,6 +41,12 @@ public sealed class CharacterDefinition
     /// <summary>Dalla chiave "sex": M, F o NB.</summary>
     public Sex Sex { get; init; } = Sex.Unspecified;
 
+    /// <summary>
+    /// L'età della persona, dalla chiave <c>"age"</c> del file di personaggio. Assente
+    /// vuol dire adulto (16): la regola dei 3 litri di sangue scatta solo fino a 14.
+    /// </summary>
+    public int Eta { get; init; } = 16;
+
     public string Description { get; init; } = "";
     public string Backstory { get; init; } = "";
     public string Behaviour { get; init; } = "";
@@ -100,6 +106,16 @@ public sealed class CharacterDefinition
         {
             int i = DisplayName.IndexOf(' ');
             return i < 0 ? DisplayName : DisplayName[..i];
+        }
+    }
+
+    /// <summary>Cognome, per colorare i nomi citati nei pensieri. Vuoto se il nome è di una parola sola.</summary>
+    public string Surname
+    {
+        get
+        {
+            int i = DisplayName.LastIndexOf(' ');
+            return i < 0 ? "" : DisplayName[(i + 1)..];
         }
     }
 

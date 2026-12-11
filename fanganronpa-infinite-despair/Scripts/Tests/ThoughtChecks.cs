@@ -83,6 +83,16 @@ public static class ThoughtChecks
         int pensiero = testo.Text.IndexOf("Non mi fido", System.StringComparison.Ordinal);
         int battuta = testo.Text.IndexOf("Dove eri", System.StringComparison.Ordinal);
 
+        // La risposta in chat privata torna a Monokuma, che non è un personaggio: la
+        // freccia la colora col colore del preside, non con quello di un alunno.
+        log.Add(new SpokenThought(junko, "Puhuhuhu, caro preside!", 3, 1) { Spoken = true, Privato = true });
+        storia.Show(log, 4, cast);
+        string monokumaHex = ThoughtBox.Hex(Supervision.MonokumaColor);
+        Check(testo.Text.Contains($"[color={monokumaHex}]Monokuma[/color]"),
+            "la risposta in privato si vede rivolta a Monokuma");
+        Check(testo.Text.Contains("Puhuhuhu, caro preside!"),
+            "e il testo della risposta sta nella cronaca");
+
         Check(battuta >= 0 && pensiero > battuta, "la voce più recente sta in cima");
         Check(testo.Text.Contains("«Dove eri ieri sera?»"),
             "una battuta si vede che è detta: sta fra virgolette");
@@ -122,6 +132,24 @@ public static class ThoughtChecks
         string breve = ThoughtBox.Colorize("Leon non mi convince.", cast);
         Check(breve.Contains("[color=#") && breve.Contains("Leon[/color]"),
             "un nome di battesimo unico nel cast viene colorato");
+
+        // Cognome unico: si colora col colore del suo proprietario.
+        string cognome = ThoughtBox.Colorize("Enoshima mi ha convinta.", cast);
+        Check(cognome.Contains("Enoshima[/color]")
+            && cognome.Contains(ThoughtBox.Hex(ThoughtBox.NameColor(cast[0]))),
+            "un cognome unico nel cast viene colorato col colore del suo proprietario");
+
+        // Cognome portato da due personaggi: non si colora, anche se i battesimi differiscono.
+        var famiglia = new List<CharacterDefinition>
+        {
+            Def("makoto", "Makoto Naegi", new Color(0.2f, 0.6f, 0.9f)),
+            Def("komaru", "Komaru Naegi", new Color(0.9f, 0.6f, 0.2f)),
+        };
+        string fraterno = ThoughtBox.Colorize("Naegi non mi convince.", famiglia);
+        Check(!fraterno.Contains("[color"),
+            "un cognome portato da due personaggi non viene colorato");
+        Check(ThoughtBox.Colorize("Makoto Naegi mente.", famiglia).Contains("[color=#"),
+            "ma il nome completo di uno dei due resta colorato");
 
         // Nome di battesimo ambiguo: non si colora, perche' non si sa di chi si parla.
         var ambiguo = Cast();

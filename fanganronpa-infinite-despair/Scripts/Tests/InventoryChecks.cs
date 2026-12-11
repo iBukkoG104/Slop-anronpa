@@ -60,10 +60,11 @@ public static class InventoryChecks
 
         // Il partecipante nasce con l'inventario a zero, e ognuno ha il suo.
         var def = new CharacterDefinition { Id = "a", DisplayName = "A", TrueName = "A", PackageId = "test" };
-        var p = new Participant { Character = def };
+        var p = new Participant { Character = def, Salute = Salute.Nuova(16, new RandomNumberGenerator()) };
         Check(p.Inventory.IsEmpty, "il partecipante nasce senza nulla in tasca");
+        Check(p.Salute.Sangue == Salute.SangueAdulto, "e con tutto il sangue di un adulto");
         p.Inventory.Add(martello);
-        var altro = new Participant { Character = new CharacterDefinition { Id = "b", DisplayName = "B", TrueName = "B", PackageId = "test" } };
+        var altro = new Participant { Character = new CharacterDefinition { Id = "b", DisplayName = "B", TrueName = "B", PackageId = "test" }, Salute = Salute.Nuova(16, new RandomNumberGenerator()) };
         Check(altro.Inventory.IsEmpty, "l'inventario è per personaggio: due tasche non si parlano");
 
         GD.Print(_failures == 0 ? "   inventario: tutto ok" : $"   inventario: {_failures} problemi");

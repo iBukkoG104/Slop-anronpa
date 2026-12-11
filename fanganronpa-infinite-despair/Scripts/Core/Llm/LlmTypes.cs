@@ -135,8 +135,16 @@ public sealed record LlmProviderConfig
     /// con Ollama: qwen3.5:4b impiega 23–42 s e non risponde, con <c>reasoning_effort</c>
     /// a «none» risponde in 1,5–2 s. Vale anche per lfm3 e granite.</para>
     ///
-    /// <para>Non si manda ai provider remoti: lì «none» non è un valore legale ovunque, e
-    /// una richiesta rifiutata è peggio di un modello lento.</para>
+    /// <para><b>Spento su tutti i provider, non solo in locale.</b> Il gioco non chiede mai
+    /// una catena di ragionamento: chiede un JSON con un pensiero dentro, e il ragionamento
+    /// si mangia il budget di <see cref="LlmRequest.MaxTokens"/> prima di arrivarci. Quando
+    /// finisce il budget la risposta torna con <c>finish_reason: length</c> e il JSON non
+    /// c'è: vedi il ripiego in <c>OpenAiCompatibleProvider.ParseResponse</c>.</para>
+    ///
+    /// <para>Il rischio noto, e il perché dell'interruttore: «none» non è un valore legale su
+    /// tutti i server remoti, e qualcuno può rifiutare la richiesta invece di ignorare il
+    /// campo. Se un provider risponde 400 sul campo si riaccende il ragionamento con
+    /// <see cref="LlmProviders.Reasoning"/>, cioè <c>reasoning = true</c> in settings.cfg.</para>
     /// </summary>
-    public string ReasoningEffort { get; init; } = "";
+    public string ReasoningEffort { get; init; } = "none";
 }

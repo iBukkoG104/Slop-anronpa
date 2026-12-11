@@ -99,11 +99,16 @@ public partial class ThoughtHistory : VBoxContainer
             sb.Append($"[b][color={colore}]{ThoughtBox.Escape(v.Speaker)}[/color][/b]");
 
             // Una battuta si vede che è detta: a chi, e fra virgolette. È l'unica cosa
-            // della cronaca che un altro personaggio ha sentito davvero.
+            // della cronaca che un altro personaggio ha sentito davvero. Nella chat
+            // privata le risposte tornano a Monokuma, che non è un personaggio ma il
+            // destinatario si vede lo stesso.
             if (v.Spoken && v.To != null)
                 sb.Append($" [color={DimColor}]→[/color] "
                         + $"[color={ThoughtBox.Hex(ThoughtBox.NameColor(v.To))}]"
                         + $"{ThoughtBox.Escape(v.To.DisplayName)}[/color]");
+            else if (v.Privato && v.Who != null)
+                sb.Append($" [color={DimColor}]→[/color] "
+                        + $"[color={ThoughtBox.Hex(Supervision.MonokumaColor)}]Monokuma[/color]");
 
             sb.Append('\n');
             sb.Append(v.Spoken

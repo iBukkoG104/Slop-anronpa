@@ -155,9 +155,9 @@ public partial class ThoughtBox : PanelContainer
     /// <summary>
     /// Colora i nomi del cast dentro il testo.
     ///
-    /// <para>Si cercano i nomi completi e, quando un nome di battesimo è <b>unico</b> nel
-    /// cast, anche quello: i personaggi si chiamano per nome, e due Junko in partita
-    /// renderebbero la colorazione una bugia. Le sovrapposizioni vengono scartate tenendo
+    /// <para>Si cercano i nomi completi e, quando nome di battesimo o cognome sono
+    /// <b>unici</b> nel cast, anche quelli: i personaggi si chiamano per nome, e due Junko
+    /// in partita renderebbero la colorazione una bugia. Le sovrapposizioni vengono scartate tenendo
     /// la corrispondenza più lunga, altrimenti «Junko» dentro «Junko Enoshima» spezzerebbe
     /// il nome in due.</para>
     /// </summary>
@@ -176,6 +176,11 @@ public partial class ThoughtBox : PanelContainer
             if (breve.Length > 2 && breve != d.DisplayName
                 && cast.Count(x => x.ShortName == breve) == 1)
                 bersagli.Add((breve, NameColor(d)));
+
+            // Il cognome come il nome di battesimo: solo se è l'unico nel cast.
+            string cognome = d.Surname;
+            if (cognome.Length > 2 && cast.Count(x => x.Surname == cognome) == 1)
+                bersagli.Add((cognome, NameColor(d)));
         }
 
         // Prima i nomi lunghi: così «Junko Enoshima» vince su «Junko».

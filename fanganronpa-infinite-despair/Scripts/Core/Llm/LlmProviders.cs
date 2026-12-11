@@ -88,7 +88,6 @@ public static class LlmProviders
             DisplayName = "Ollama (locale)",
             BaseUrl = "http://127.0.0.1:11434/v1",
             KeyOptional = true,
-            ReasoningEffort = "none",
         },
 
         [LlmProviderId.OpenAiCompatible] = new LlmProviderConfig
@@ -96,7 +95,6 @@ public static class LlmProviders
             Id = LlmProviderId.OpenAiCompatible,
             DisplayName = "Server compatibile OpenAI",
             BaseUrl = "http://127.0.0.1:8000/v1",
-            ReasoningEffort = "none",
             ApiKeyEnvVar = "LLM_API_KEY",
             ApiKeyUserFile = "user://llm.key",
             KeyOptional = true,
@@ -119,8 +117,26 @@ public static class LlmProviders
     /// <para>Un <c>with</c>, non una copia a mano: la copia a mano dimentica i campi
     /// aggiunti dopo, in silenzio e solo a gioco acceso.</para>
     /// </summary>
-    public static LlmProviderConfig ConfigFor(LlmProviderId id, string? baseUrl = null) =>
-        baseUrl == null ? Catalog[id] : Catalog[id] with { BaseUrl = baseUrl.TrimEnd('/') };
+    public static LlmProviderConfig ConfigFor(LlmProviderId id, string? baseUrl = null)
+    {
+        var config = baseUrl == null
+            ? Catalog[id]
+            : Catalog[id] with { BaseUrl = baseUrl.TrimEnd('/') };
+
+        return Reasoning ? config with { ReasoningEffort = "" } : config;
+    }
+
+    /// <summary>
+    /// Lascia ragionare i modelli prima di rispondere. <b>Spento</b>, su tutti i provider: il
+    /// ragionamento si mangia il budget di token e la risposta non arriva mai (misure in
+    /// <c>docs/03-modello-locale.md</c>), e al gioco serve un JSON, non una catena di pensieri.
+    ///
+    /// <para>Si accende con <c>reasoning = true</c> in <c>user://settings.cfg</c>, sezione
+    /// <c>[llm]</c>. Serve in un caso solo, ma reale: un provider remoto che rifiuta la
+    /// richiesta perché «none» non è un valore che conosce. Acceso, il campo non viaggia
+    /// affatto e il modello fa come crede.</para>
+    /// </summary>
+    public static bool Reasoning { get; set; }
 
     public static LlmProvider Create(
         LlmProviderId id,

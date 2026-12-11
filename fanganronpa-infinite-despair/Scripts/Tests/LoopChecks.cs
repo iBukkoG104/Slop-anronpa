@@ -44,6 +44,7 @@ public static class LoopChecks
         CheckEncounters(pkg);
         CheckFollow(pkg);
         CheckCloudFailure(pkg);
+        CheckWhisper(pkg);
         CheckStillTurns(pkg);
         CheckRegistroVivo(pkg);
         CheckBattute(pkg);
@@ -456,6 +457,53 @@ public static class LoopChecks
         Check(r2.Problems.Count == s.Participants.Count, "un Rizzo spento si vede nei problemi del turno");
         Check(r2.Outcomes.All(o => o.Action == "resta"), "e nessuno si muove a caso");
         Check(s.Turn == 4, "il turno si chiude anche così");
+
+        s.QueueFree();
+    }
+
+    /// <summary>
+    /// Il messaggio privato: lo ricorda solo il destinatario — è ciò che lo distingue da
+    /// un annuncio — e un morto non riceve niente, perché un ricordo dopo la morte è un
+    /// alibi falso che nessuno vede di aver creato.
+    /// </summary>
+    private static void CheckWhisper(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+        var destinatario = s.Participants[0];
+        var estraneo = s.Participants[1];
+
+        s.Whisper(destinatario, "Pssst. Ho visto qualcosa in biblioteca.");
+        var voce = s.ThoughtLog[^1];
+        Check(voce.Spoken && voce.To == destinatario.Character,
+            "il messaggio privato finisce in cronaca come battuta detta al destinatario");
+
+        var ricordi = s.Memory.For(destinatario.Character.Id).Facts
+            .Where(f => f.Text.Contains("in privato")).ToList();
+        Check(ricordi.Count == 1 && ricordi[0].Weight == 1f,
+            "il destinatario ricorda il messaggio, e come ricordo forte");
+        Check(!s.Memory.For(estraneo.Character.Id).Facts.Any(f => f.Text.Contains("in privato")),
+            "e nessun altro lo ricorda: è privato, non un annuncio");
+
+        // La risposta: il personaggio replica a Monokuma fuori dal turno, e la battuta
+        // resta nella sua sola memoria — come l'altro lato della stessa conversazione.
+        s.ReceiveReply(destinatario, "Puhuhuhu, caro preside!");
+        var risposta = s.ThoughtLog[^1];
+        Check(risposta.Who == destinatario.Character && risposta.Spoken && risposta.Privato,
+            "la risposta entra in cronaca come battuta privata di chi la ha detta");
+        Check(s.Memory.For(destinatario.Character.Id).Facts
+                .Any(f => f.Text.Contains("hai risposto a Monokuma in privato")),
+            "il personaggio ricorda la propria risposta");
+        Check(!s.Memory.For(estraneo.Character.Id).Facts
+                .Any(f => f.Text.Contains("hai risposto a Monokuma")),
+            "che nessun altro ricorda");
+
+        var morto = s.Participants[2];
+        morto.Alive = false;
+        s.Whisper(morto, "Ciao?");
+        Check(!s.Memory.For(morto.Character.Id).Facts.Any(f => f.Text.Contains("Ciao?")),
+            "un morto non ricorda messaggi privati");
+        Check(s.ThoughtLog[^1].To == morto.Character,
+            "ma la riga in cronaca resta, per chi guarda");
 
         s.QueueFree();
     }

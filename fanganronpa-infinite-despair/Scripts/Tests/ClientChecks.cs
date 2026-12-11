@@ -318,8 +318,23 @@ public static class ClientChecks
 
         Check(LlmProviders.Get(LlmProviderId.Ollama).ReasoningEffort == "none",
             "il catalogo spegne il ragionamento su Ollama: altrimenti i modelli piccoli non rispondono");
-        Check(LlmProviders.Get(LlmProviderId.Anthropic).ReasoningEffort.Length == 0,
-            "e non lo spegne sui provider remoti, dove il valore potrebbe non essere legale");
+        Check(LlmProviders.Get(LlmProviderId.OpenRouter).ReasoningEffort == "none",
+            "e lo spegne anche sui provider remoti: al gioco serve un JSON, non una catena di pensieri");
+
+        // L'interruttore esiste per un caso solo: un server remoto che rifiuta «none» invece
+        // di ignorarlo. Acceso, il campo non deve viaggiare affatto.
+        try
+        {
+            LlmProviders.Reasoning = true;
+            Check(LlmProviders.ConfigFor(LlmProviderId.OpenRouter).ReasoningEffort.Length == 0,
+                "con reasoning acceso il campo non viaggia piu' nella richiesta");
+            Check(LlmProviders.ConfigFor(LlmProviderId.Ollama, "http://pc:1234").ReasoningEffort.Length == 0,
+                "e vale anche quando si sostituisce l'indirizzo");
+        }
+        finally
+        {
+            LlmProviders.Reasoning = false;    // le prove dopo questa contano sul valore di partenza
+        }
 
         // Sostituire l'indirizzo non deve far cadere nient'altro. È successo davvero:
         // la copia era scritta a mano campo per campo, ReasoningEffort non era nell'elenco,

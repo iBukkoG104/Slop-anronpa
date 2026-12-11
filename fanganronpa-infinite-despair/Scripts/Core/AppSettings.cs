@@ -58,6 +58,8 @@ public static class AppSettings
 
         Temperature = (double)cfg.GetValue(SezioneLlm, "temperature", Temperature);
         MaxTokens = (int)cfg.GetValue(SezioneLlm, "max_tokens", MaxTokens);
+        LlmProviders.Reasoning =
+            (bool)cfg.GetValue(SezioneLlm, "reasoning", LlmProviders.Reasoning);
 
         Models.Clear();
         BaseUrls.Clear();
@@ -80,6 +82,7 @@ public static class AppSettings
         cfg.SetValue(SezioneLlm, "provider", Provider.ToString());
         cfg.SetValue(SezioneLlm, "temperature", Temperature);
         cfg.SetValue(SezioneLlm, "max_tokens", MaxTokens);
+        cfg.SetValue(SezioneLlm, "reasoning", LlmProviders.Reasoning);
 
         foreach (var kv in Models) cfg.SetValue(SezioneLlm, $"model_{kv.Key}", kv.Value);
         foreach (var kv in BaseUrls) cfg.SetValue(SezioneLlm, $"baseurl_{kv.Key}", kv.Value);

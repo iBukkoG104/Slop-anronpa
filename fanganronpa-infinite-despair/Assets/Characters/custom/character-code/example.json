@@ -1,6 +1,7 @@
 {
   "name": ["Used Name", "True or Secret Name, empty if not used"],
   "sex": "M/F/NB",
+  "age": 999,
   "ultimate": ["Ultimate Example", "Secret Ultimate (Despair/Hope), empty if not used"],
   "description": "Short description of your character.",
   "backstory": "long long description of your character, talk about the backstory of your character.",

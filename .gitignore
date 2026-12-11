@@ -13,3 +13,9 @@ graphify-out/
 
 # Backup locali della documentazione
 docs/*.bak
+
+# Sessione pi: output dei task in background
+.pi/tasks/
+
+# Swap di kate
+*.kate-swp
