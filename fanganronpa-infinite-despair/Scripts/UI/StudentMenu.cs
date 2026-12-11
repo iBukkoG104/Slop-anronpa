@@ -347,13 +347,10 @@ public partial class StudentMenu : Control
         _ => new Color(0.82f, 0.28f, 0.28f),
     };
 
-    /// <summary>Apre — o aggiorna — la finestra delle informazioni sul character di
-    /// turno. Il menu si chiude: la finestra è figlia della radice e resta, e un clic
-    /// fuori chiude tutto come sempre.</summary>
+    /// <summary>Apre — o aggiorna — la finestra delle informazioni sul character di turno.</summary>
     private void ApriInformazioni()
     {
         RiempInformazioni();
-        _panel.Hide();
         if (!_info.Visible) _info.PopupCentered();
     }
 

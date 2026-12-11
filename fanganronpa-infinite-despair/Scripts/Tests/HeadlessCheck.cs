@@ -376,15 +376,14 @@ public partial class HeadlessCheck : Node
 
         info.EmitSignal("pressed");
         var informazioni = menu.FindChild("Informazioni", true, false) as Window;
-        var radice = menu.FindChild("Radice", true, false) as Control;
         var nomeInfo = informazioni?.FindChild("Nome", true, false) as Label;
         var statoInfo = informazioni?.FindChild("Stato", true, false) as Label;
-        if (informazioni == null || !informazioni.Visible || radice == null || radice.Visible
-            || nomeInfo == null || nomeInfo.Text != alunno.Character.DisplayName
+        if (informazioni == null || !informazioni.Visible || nomeInfo == null
+            || nomeInfo.Text != alunno.Character.DisplayName
             || statoInfo == null || statoInfo.Text != "OK")
         {
             GD.Print($"!! FALLITO: finestra={informazioni != null} visibile={informazioni?.Visible} "
-                    + $"menu_aperto={radice?.Visible} nome='{nomeInfo?.Text}' atteso='{alunno.Character.DisplayName}' "
+                    + $"nome='{nomeInfo?.Text}' atteso='{alunno.Character.DisplayName}' "
                     + $"stato_null={statoInfo == null} stato='{statoInfo?.Text}'");
             informazioni?.Hide();
             menu.Hide();
