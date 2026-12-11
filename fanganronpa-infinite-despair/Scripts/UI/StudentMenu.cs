@@ -180,7 +180,9 @@ public partial class StudentMenu : Control
         var tabRiga = new HBoxContainer();
         tabbe.AddChild(tabRiga);
         _tabInfo = MakeTab("Info");
+        _tabInfo.Name = "TabInfo";
         _tabSalute = MakeTab("Salute");
+        _tabSalute.Name = "TabSalute";
         tabRiga.AddChild(_tabInfo);
         tabRiga.AddChild(_tabSalute);
         colonna.AddChild(tabbe);
@@ -254,6 +256,12 @@ public partial class StudentMenu : Control
         condVoce.AddThemeColorOverride("font_color", DimFont());
         colSalute.AddChild(condVoce);
 
+        // Lo stato sta subito sotto la scritta, come nel pannello di Zomboid.
+        _saluteStato = new Label { Name = "Stato" };
+        colSalute.AddChild(_saluteStato);
+
+        // La barra è una colonna stretta: senza il vincolo orizzontale si stende su
+        // tutta la larghezza della pagina e sembra un muro verde.
         _saluteBar = new ProgressBar
         {
             CustomMinimumSize = new Vector2(22, 210),
@@ -261,15 +269,13 @@ public partial class StudentMenu : Control
             MaxValue = 1,
             FillMode = (int)ProgressBar.FillModeEnum.BottomToTop,
             SizeFlagsVertical = SizeFlags.ShrinkBegin,
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
             ShowPercentage = false,
         };
         var fondoBarra = new StyleBoxFlat { BgColor = new Color(0.09f, 0.09f, 0.11f) };
         fondoBarra.SetCornerRadiusAll(4);
         _saluteBar.AddThemeStyleboxOverride("background", fondoBarra);
         colSalute.AddChild(_saluteBar);
-
-        _saluteStato = new Label { Name = "Stato" };
-        colSalute.AddChild(_saluteStato);
 
         colonna.AddChild(_pagSalute);
 

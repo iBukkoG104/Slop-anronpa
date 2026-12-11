@@ -180,6 +180,27 @@ async function main() {
     }
   }
 
+  console.log('== voce Informazioni → finestra + tab Salute');
+  console.log(await gd(`
+    var menu = get_tree().current_scene.find_child("StudentMenu", true, false)
+    if menu == null or not menu.visible: return "NO StudentMenu"
+    var riga = menu.find_child("Info", true, false)
+    if riga == null: return "NO riga Info"
+    riga.emit_signal("pressed")
+    var fin = menu.find_child("Informazioni", true, false)
+    if fin == null or not fin.visible: return "finestra non visibile"
+    var tab = fin.find_child("TabSalute", true, false)
+    if tab == null: return "NO tab Salute"
+    tab.emit_signal("pressed")
+    return "tab salute aperta"`));
+  await dormi(800);
+  const shotSalute = await tool('game_screenshot', {}, 30000);
+  const imgSalute = (shotSalute.content ?? []).find(c => c.type === 'image');
+  if (imgSalute) {
+    writeFileSync(`${DUMP}-salute.png`, Buffer.from(imgSalute.data, 'base64'));
+    console.log(`salvata in ${DUMP}-salute.png`);
+  } else console.log('nessuna immagine:', JSON.stringify(shotSalute).slice(0, 200));
+
   console.log('== StudentMenu → voce messaggio');
   console.log(await gd(`
     var menu = get_tree().current_scene.find_child("StudentMenu", true, false)
