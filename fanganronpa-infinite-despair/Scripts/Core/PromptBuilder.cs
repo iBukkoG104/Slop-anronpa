@@ -98,6 +98,10 @@ public sealed record TurnContext
     /// sta lì. La precondizione dura dell'omicidio la verifica la madre su queste, non sul modello.</summary>
     public IReadOnlyList<Item> VisibleWeapons { get; init; } = Array.Empty<Item>();
 
+    /// <summary>Tutto ciò che la stanza offre a «prendi»/«esamina»: ciò che giace di primo
+    /// piano e ciò che sta dentro i contenitori, con la provenanza per l'etichetta dell'opzione.</summary>
+    public IReadOnlyList<(Item Oggetto, string Dove)> Estrattibili { get; init; } = Array.Empty<(Item, string)>();
+
     /// <summary>Gli altri presenti nella stanza, vivi. Mai sé stesso.</summary>
     public IReadOnlyList<CharacterDefinition> Present { get; init; } = Array.Empty<CharacterDefinition>();
 
@@ -294,7 +298,8 @@ public static class PromptBuilder
                 ("parla", "attacchi discorso con qualcuno che è qui"),
                 ("perquisisci", "cerchi sistematicamente qualcosa in questa stanza"),
                 ("esamina", "guardi da vicino un oggetto che hai già visto"),
-                ("prendi", "ti porti via un oggetto che è qui"),
+                ("prendi", "ti porti via un oggetto che è qui, anche dentro un contenitore"),
+                ("riponi", "metti dentro un contenitore qualcosa che porti con te"),
                 ("segui", "vai dietro a qualcuno che sta uscendo"),
                 ("appostati", "resti qui cercando di non farti notare, per vedere chi passa"),
                 ("resta", "rimani qui senza fare niente: è il ripiego di chi non ha idee"),
@@ -411,13 +416,14 @@ public static class PromptBuilder
         if (cose.Length > 0)
             sb.AppendLine($"Qui puoi mettere le mani su: {cose}.");
 
-        // Gli oggetti veri, con il nome che il pacchetto gli dà: «coltelli affilati» dà
-        // l'idea, «Coltello da cucina» fa desiderare quel coltello — ed è il pensiero
-        // concreto che muove l'azione presa da Rizzo.
+        // Gli oggetti veri, col nome d'istanza che li distingue, e per i contenitori anche
+        // ciò che contiene: è il «CONTAINS» che l'autrice voleva, visibile senza spendere un
+        // turno a esaminare. Un pensiero su «Martello #02» è un'intenzione concreta — la
+        // leva che muove l'azione che Rizzo campiona.
         if (ctx.RoomItems.Count > 0)
-            sb.AppendLine($"In questa stanza si vedono: {string.Join(", ", ctx.RoomItems.Select(i => i.Name))}.");
+            sb.AppendLine($"In questa stanza si vedono: {Inventory.Descrivi(ctx.RoomItems)}.");
         if (ctx.CarriedItems.Count > 0)
-            sb.AppendLine($"Porti con te: {string.Join(", ", ctx.CarriedItems.Select(i => i.Name))}.");
+            sb.AppendLine($"Porti con te: {Inventory.Descrivi(ctx.CarriedItems)}.");
 
         foreach (string nota in ctx.RoomNotes)
             sb.AppendLine($"- {nota}");

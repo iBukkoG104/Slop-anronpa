@@ -35,8 +35,15 @@ public sealed class TurnOutcome
     public string Topic { get; set; } = "";
 
     /// <summary>L'oggetto scelto dalla cascata «oggetto», quando l'azione lo riguarda:
-    /// è ciò che <c>prendi</c> raccoglie ed <c>esamina</c> osserva.</summary>
+    /// è la chiave d'istanza («base.hammer#2») di ciò che <c>prendi</c> raccoglie,
+    /// <c>esamina</c> osserva e <c>riponi</c> rimette al suo posto.</summary>
     public string ItemId { get; set; } = "";
+
+    /// <summary>Il contenitore scelto da «riponi», per chiave d'istanza: dove finisce ciò che si ripone.</summary>
+    public string ContainerKey { get; set; } = "";
+
+    /// <summary>Il nome del contenitore, fissato quando «riponi» si applica: la cronaca lo cita.</summary>
+    public string ContainerName { get; set; } = "";
 
     /// <summary>
     /// Quello che ha detto a voce alta, se c'era qualcuno a sentirlo. Arriva col pensiero,
@@ -78,17 +85,26 @@ public sealed class TurnOutcome
             "parla" => $"parla con {Name(s, TargetId)} di {RizzoTurn.TopicWords(Topic)}",
             "prendi" => $"si mette in tasca {ItemName}",
             "esamina" => $"esamina {ItemName}",
+            "riponi" => $"riponde {ItemName} in {(ContainerName.Length > 0 ? ContainerName : "un contenitore")}",
             "perquisisci" => "fruga nella stanza",
             "appostati" => "resta a guardare chi passa",
             _ => "non fa niente di particolare",
         };
     }
 
-    /// <summary>Il nome dell'oggetto dell'esito, per la cronaca. Un id che il catalogo non
-    /// conosce più finisce tale e quale, invece di sparire.</summary>
-    private string ItemName => ItemId.Length == 0
-        ? "qualcosa"
-        : ItemCatalog.Find(ItemId)?.Name ?? ItemId;
+    /// <summary>Il nome d'istanza dell'oggetto dell'esito («Martello #01»), per la cronaca.
+    /// Una chiave che il catalogo non conosce più finisce tale e quale, invece di sparire.</summary>
+    private string ItemName
+    {
+        get
+        {
+            if (ItemId.Length == 0) return "qualcosa";
+
+            var parti = ItemId.Split('#');
+            var base_ = ItemCatalog.Find(parti[0]);
+            return parti.Length > 1 && base_ != null ? $"{base_.Name} #{parti[1]}" : base_?.Name ?? ItemId;
+        }
+    }
 
     private static string Name(GameSession s, string id) =>
         s.Participants.FirstOrDefault(p => p.Character.Id == id)?.Character.DisplayName ?? id;
@@ -345,37 +361,56 @@ public sealed class TurnLoop
         if (esito.Action == "parla")
             esito.Topic = decisioni["argomento"]?.Sample(_rng) ?? "banalita";
 
-        // La cascata «oggetto» riguarda solo queste due azioni: per tutto il resto la
-        // risposta c'è e si scarta (docs/01). Quando la domanda non è stata posta aveva
-        // una sola risposta possibile, e la madre la applica da qui.
+        // La cascata «oggetto» riguarda solo queste azioni: per tutto il resto la risposta
+        // c'è e si scarta (docs/01). Quando la domanda non è stata posta aveva una sola
+        // risposta possibile, e la madre la applica da qui. Le opzioni sono istanze precise:
+        // ciò che torna alla madre è la chiave d'istanza, resa sicura per il server.
+        var estrattibili = ctx.Estrattibili.Select(e => e.Oggetto.InstanceKey).ToList();
+        var inTasca = ctx.CarriedItems.Select(i => i.InstanceKey).ToList();
+
+        // La rimappa: l'opzione è la chiave d'istanza mozzata da SafeOptionId, e qui torna
+        // intatta — è ciò che stanze, contenitori e inventario citano.
+        string? Rimappa(string? opzione, bool soloTasche) =>
+            opzione == null ? null
+            : soloTasche ? inTasca.FirstOrDefault(k => RoomRef.SafeOptionId(k) == opzione)
+            : estrattibili.Concat(inTasca).FirstOrDefault(k => RoomRef.SafeOptionId(k) == opzione);
+
         if (esito.Action is "prendi" or "esamina")
         {
-            string? scelta = decisioni["oggetto"]?.Sample(_rng);
+            string? scelta = Rimappa(decisioni["oggetto"]?.Sample(_rng), soloTasche: false);
 
-            // Le copie non sono scelte: ciò che conta sono gli id distinti. La domanda non
-            // posta aveva una sola risposta possibile, e la madre la applica da qui.
-            var inStanza = ctx.RoomItems.Select(i => i.Id).Distinct().ToList();
-            var inTasca = ctx.CarriedItems.Select(i => i.Id).Distinct().ToList();
-
-            // L'opzione torna con l'id reso sicuro per il server: qui si rimappa a quello
-            // completo del catalogo, che è ciò che stanze e inventario citano.
-            if (scelta != null)
-                scelta = ctx.RoomItems.Concat(ctx.CarriedItems)
-                    .Select(i => i.Id)
-                    .FirstOrDefault(id => RoomRef.SafeOptionId(id) == scelta);
-
-            if (scelta == null && esito.Action == "prendi" && inStanza.Count == 1)
-                scelta = inStanza[0];
-            if (scelta == null && inStanza.Count + inTasca.Count == 1)
-                scelta = inStanza.Count > 0 ? inStanza[0] : inTasca[0];
+            // La domanda non posta aveva una sola risposta possibile: la madre la applica.
+            if (scelta == null && esito.Action == "prendi" && estrattibili.Count == 1)
+                scelta = estrattibili[0];
+            if (scelta == null && estrattibili.Count + inTasca.Count == 1)
+                scelta = estrattibili.Count > 0 ? estrattibili[0] : inTasca[0];
 
             bool valido = esito.Action == "prendi"
-                ? scelta != null && inStanza.Contains(scelta)
-                : scelta != null && (inStanza.Contains(scelta) || inTasca.Contains(scelta));
+                ? scelta != null && estrattibili.Contains(scelta)
+                : scelta != null && (estrattibili.Contains(scelta) || inTasca.Contains(scelta));
 
             // L'oggetto non c'è più (lo ha preso un altro nello stesso turno), o è la
             // propria roba offerta a «prendi»: non si inventa niente, si resta fermi.
             if (valido && scelta != null) esito.ItemId = scelta;
+            else esito.Action = "resta";
+        }
+
+        if (esito.Action == "riponi")
+        {
+            // Ciò che si ripone sta in tasca, e il contenitore si vede: in stanza o portato.
+            string? cosa = Rimappa(decisioni["oggetto"]?.Sample(_rng), soloTasche: true);
+            if (cosa == null && inTasca.Count == 1) cosa = inTasca[0];
+
+            var contenitori = ctx.RoomItems.Concat(ctx.CarriedItems).Where(i => i.Contents != null).ToList();
+            string? dove = Rimappa(decisioni["contenitore"]?.Sample(_rng), soloTasche: true);
+            if (dove == null && contenitori.Count == 1) dove = contenitori[0].InstanceKey;
+
+            // Rimettere ciò che non si porta, o in un contenitore che non si vede: no.
+            if (cosa != null && dove != null && inTasca.Contains(cosa))
+            {
+                esito.ItemId = cosa;
+                esito.ContainerKey = dove;
+            }
             else esito.Action = "resta";
         }
     }
@@ -416,10 +451,12 @@ public sealed class TurnLoop
             }
 
             // Il contatore misura i turni SENZA FAR NIENTE, non quelli senza
-            // muoversi: parlare, seguire qualcuno e prendere un oggetto sono il
-            // contrario dello starsene fermi, e contarli come inazione vorrebbe dire
-            // cacciare dalla stanza proprio le persone che hanno fatto qualcosa.
-            if (mosso || o.Action is "parla" or "segui" or "prendi" or "esamina") p.StillTurns = 0;
+            // muoversi: parlare, seguire qualcuno e prendere o riporre un oggetto
+            // sono il contrario dello starsene fermi, e contarli come inazione
+            // vorrebbe dire cacciare dalla stanza proprio le persone che hanno fatto
+            // qualcosa.
+            if (mosso || o.Action is "parla" or "segui" or "prendi" or "esamina" or "riponi")
+                p.StillTurns = 0;
             else p.StillTurns++;
 
             RememberAction(o, daStanza, mosso, perId);
@@ -509,48 +546,72 @@ public sealed class TurnLoop
             case "perquisisci":
             {
                 // Gli oggetti si vedono da subito, quindi frugare non «scopre» nulla di
-                // nuovo: fissa nella memoria cosa la stanza tiene, che è ciò che serve a
-                // chi pensa a cosa prendere. Se non c'è nulla, dirlo è più onesto che
-                // scrivere una scoperta che non c'è stata.
+                // nuovo: fissa nella memoria cosa la stanza tiene — contenitori compresi,
+                // col loro contenuto — che è ciò che serve a chi pensa a cosa prendere.
                 var cose = _s.ItemsIn(o.Who.RoomId);
                 _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
                     cose.IsEmpty
                         ? $"hai frugato in {daStanza} senza trovare niente di rilevante"
-                        : $"hai frugato in {daStanza}: c'è {string.Join(", ", cose.Items.Select(i => i.Name))}",
+                        : $"hai frugato in {daStanza}: c'è {Inventory.Descrivi(cose.Items)}",
                     0.3f));
                 break;
             }
 
             case "prendi":
             {
-                // Le decisioni sono simultanee: se due mani hanno scelto lo stesso oggetto,
-                // la seconda non lo trova più. Remove lo dice da solo.
-                var item = _s.ItemsIn(o.Who.RoomId).Remove(o.ItemId);
+                // Le decisioni sono simultanee: se due mani hanno scelto la stessa istanza,
+                // la seconda non la trova più. L'oggetto può giacere di primo piano o stare
+                // dentro un contenitore della stanza: si cerca nell'albero e si sposta
+                // intatto — seriale compreso, perché è sempre lo stesso martello.
+                var item = Estrai(_s.ItemsIn(o.Who.RoomId), o.ItemId);
                 if (item != null)
                 {
                     o.Who.Inventory.Add(item);
                     _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
-                        $"hai preso {item.Name} in {daStanza}", 0.5f));
+                        $"hai preso {item.InstanceName} in {daStanza}", 0.5f));
                 }
                 else
                     _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
-                        $"volevi prendere {ItemCatalog.Find(o.ItemId)?.Name ?? o.ItemId} in {daStanza}, "
+                        $"volevi prendere {NomeDaChiave(o.ItemId)} in {daStanza}, "
                         + "ma non c'era più: qualcuno si è fatto avanti prima", 0.3f));
                 break;
             }
 
             case "esamina":
             {
-                var item = _s.ItemsIn(o.Who.RoomId).Items.FirstOrDefault(i => i.Id == o.ItemId)
-                        ?? o.Who.Inventory.Items.FirstOrDefault(i => i.Id == o.ItemId);
+                var item = Cerca(_s.ItemsIn(o.Who.RoomId), o.ItemId)
+                        ?? Cerca(o.Who.Inventory, o.ItemId);
                 if (item != null)
                 {
-                    string dove = _s.ItemsIn(o.Who.RoomId).Items.Any(i => i.Id == o.ItemId)
+                    string dove = Cerca(_s.ItemsIn(o.Who.RoomId), o.ItemId) != null
                         ? $"giace in {daStanza}"
                         : "porti con te";
                     string desc = item.Description.Length > 0 ? $": {item.Description}" : "";
+
+                    // Il contenuto del contenitore si dichiara qui: è il «CONTAINS» che
+                    // l'autrice ha chiesto, e finisce nei ricordi di chi guarda dentro.
+                    string contenuti = item.Contents is { IsEmpty: false } c
+                        ? $" CONTAINS: [{string.Join(", ", c.Items.Select(x => x.InstanceName))}]"
+                        : "";
+
                     _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
-                        $"hai esaminato {item.Name}, che {dove}{desc}", 0.35f));
+                        $"hai esaminato {item.InstanceName}, che {dove}{desc}{contenuti}", 0.35f));
+                }
+                break;
+            }
+
+            case "riponi":
+            {
+                var cosa = o.Who.Inventory.ByKey(o.ItemId);
+                var dove = Cerca(_s.ItemsIn(o.Who.RoomId), o.ContainerKey)
+                        ?? Cerca(o.Who.Inventory, o.ContainerKey);
+                if (cosa != null && dove?.Contents != null)
+                {
+                    o.Who.Inventory.RemoveInstance(cosa.InstanceKey);
+                    dove.Contents.Add(cosa);
+                    o.ContainerName = dove.InstanceName;
+                    _s.Memory.Private(id, Fact(o, FactKind.Spostamento,
+                        $"hai riposto {cosa.InstanceName} in {dove.InstanceName}", 0.3f));
                 }
                 break;
             }
@@ -630,6 +691,11 @@ public sealed class TurnLoop
         var roomItems = _s.ItemsIn(p.RoomId).Items.ToList();
         var carriedItems = p.Inventory.Items.ToList();
 
+        // Ciò che «prendi» può raggiungere: il primo piano della stanza e, ricorsivamente,
+        // ciò che sta nei contenitori che sta lì — con la provenanza per l'etichetta.
+        var estrattibili = roomItems.Select(i => (Oggetto: i, Dove: "giace qui in stanza")).ToList();
+        AggiungiContenuti(roomItems, estrattibili);
+
         return new TurnContext
         {
             Self = p.Character,
@@ -643,6 +709,7 @@ public sealed class TurnLoop
             Affordances = room?.Affordances ?? Affordance.None,
             RoomItems = roomItems,
             CarriedItems = carriedItems,
+            Estrattibili = estrattibili,
             VisibleWeapons = ArmiVisibili(roomItems, carriedItems),
             Present = presenti,
             Reachable = raggiungibili,
@@ -654,21 +721,80 @@ public sealed class TurnLoop
         };
     }
 
+    /// <summary>Aggiunge alla lista ciò che sta dentro i contenitori, ricorsivamente, con
+    /// la provenanza: è ciò che «prendi» può estrarre senza portarsi via il contenitore.</summary>
+    private static void AggiungiContenuti(IEnumerable<Item> contenitori, List<(Item Oggetto, string Dove)> lista)
+    {
+        foreach (var c in contenitori)
+        {
+            if (c.Contents == null) continue;
+            foreach (var dentro in c.Contents.Items)
+            {
+                lista.Add((dentro, $"dentro {c.InstanceName}"));
+                AggiungiContenuti(new[] { dentro }, lista);
+            }
+        }
+    }
+
+    /// <summary>Cerca l'istanza nell'inventario — primo piano o dentro i contenitori,
+    /// ricorsivamente — senza toglierla. Null se non c'è.</summary>
+    private static Item? Cerca(Inventory inv, string instanceKey)
+    {
+        var diretto = inv.ByKey(instanceKey);
+        if (diretto != null) return diretto;
+
+        return inv.Items.Select(c => c.Contents)
+            .OfType<Inventory>()
+            .Select(c => Cerca(c, instanceKey))
+            .FirstOrDefault(r => r != null);
+    }
+
+    /// <summary>Tira fuori dall'inventario — o da dentro i contenitori che sta in lui —
+    /// l'istanza con quella chiave, e la restituisce già tolta dal posto dove stava.
+    /// Null se non c'è.</summary>
+    private static Item? Estrai(Inventory inv, string instanceKey)
+    {
+        var diretto = inv.RemoveInstance(instanceKey);
+        if (diretto != null) return diretto;
+
+        foreach (var contenitore in inv.Items)
+        {
+            if (contenitore.Contents == null) continue;
+            var dentro = Estrai(contenitore.Contents, instanceKey);
+            if (dentro != null) return dentro;
+        }
+        return null;
+    }
+
+    /// <summary>Il nome leggibile da una chiave d'istanza, per i ricordi di chi ha perso
+    /// la corsa sull'oggetto: il seriale resta, il nome si ritrova dal catalogo.</summary>
+    private static string NomeDaChiave(string instanceKey)
+    {
+        var parti = instanceKey.Split('#');
+        var base_ = ItemCatalog.Find(parti[0]);
+        return parti.Length > 1 && base_ != null ? $"{base_.Name} #{parti[1]}" : base_?.Name ?? instanceKey;
+    }
+
     /// <summary>
-    /// Le armi presenti fra due liste di oggetti, coi contenitori espansi: il kit si
-    /// porta intero, e ciò che contiene è un'arma tanto quanto lui. Un solo livello di
-    /// contenimento — nessun pacchetto ha contenitori dentro contenitori.
+    /// Le armi presenti fra le due liste, annidamento compreso: il contenitore si porta
+    /// intero, e ciò che contiene è un'arma tanto quanto lui. Le istanze restano distinte:
+    /// due aghi sono due armi, non una.
     /// </summary>
     private static List<Item> ArmiVisibili(IReadOnlyList<Item> stanza, IReadOnlyList<Item> tasca)
     {
-        var perId = new Dictionary<string, Item>();
-        foreach (var i in stanza.Concat(tasca))
+        var perChiave = new Dictionary<string, Item>();
+
+        void Raccogli(IEnumerable<Item> items)
         {
-            if (i.IsWeapon) perId.TryAdd(i.Id, i);
-            foreach (string inside in i.Contains)
-                if (ItemCatalog.Find(inside) is { IsWeapon: true } arma)
-                    perId.TryAdd(arma.Id, arma);
+            foreach (var i in items)
+            {
+                if (i.IsWeapon) perChiave.TryAdd(i.InstanceKey, i);
+                if (i.Contents != null) Raccogli(i.Contents.Items);
+            }
         }
-        return perId.Values.OrderBy(i => i.Name).ToList();
+
+        Raccogli(stanza);
+        Raccogli(tasca);
+        return perChiave.Values.OrderBy(i => i.Name).ToList();
     }
 }

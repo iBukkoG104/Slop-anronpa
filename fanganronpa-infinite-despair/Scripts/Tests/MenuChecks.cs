@@ -51,6 +51,11 @@ public static class MenuChecks
         Check(ItemCatalog.Find("base.thimble")?.IsWeapon == false,
               "il ditale non è un'arma");
 
+        // I prototipi del catalogo non portano seriale: diventano copie numerate solo
+        // quando entrano in un inventario (lo copre OggettiChecks, nel loop).
+        Check(ItemCatalog.Find("base.carpenteryKit")!.InstanceName == "Kit di carpenteria",
+              "il prototipo del catalogo non porta seriale");
+
         // Il clamp del menu: il cursore sta ai bordi, il menu deve restare dentro.
         var schermo = new Rect2(0, 0, 1280, 720);
         var dentro = RoomMenu.ClampToScreen(new Vector2(600, 300), new Vector2(120, 90), schermo);

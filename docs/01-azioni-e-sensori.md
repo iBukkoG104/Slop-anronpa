@@ -149,7 +149,8 @@ dal modello (P = 0.0006, misurato).
 | `parla` | Avvia una conversazione con un personaggio presente nella stanza. |
 | `perquisisci` | Cerca sistematicamente nella stanza oggetti, tracce o indizi utili. |
 | `esamina` | Osserva da vicino un oggetto specifico già visibile nella stanza. |
-| `prendi` | Raccoglie e porta con sé un oggetto presente nella stanza. |
+| `prendi` | Raccoglie e porta con sé un oggetto presente nella stanza, anche dentro un contenitore. |
+| `riponi` | Mette dentro un contenitore presente qualcosa che porta con sé. |
 | `segui` | Si muove per seguire un personaggio che sta lasciando la stanza. |
 | `appostati` | Resta nella stanza cercando di non farsi notare, per osservare chi entra ed esce. |
 | `resta` | Rimane nella stanza senza fare nulla di particolare. |
@@ -195,8 +196,9 @@ secondo round-trip.
 | `destinazione` | choice | stanze raggiungibili dalla stanza attuale |
 | `bersaglio_sociale` | choice | personaggi presenti |
 | `argomento` | choice | `se_stesso`, `sospetti`, `vittima`, `una_prova`, `mappa_e_uscite`, `banalita` |
-| `oggetto` | choice | oggetti visibili in stanza + inventario |
-| `arma` | choice | oggetti utilizzabili come arma in stanza + inventario |
+| `oggetto` | choice | oggetti visibili in stanza (anche dentro i contenitori, una scelta per istanza) + inventario |
+| `arma` | choice | oggetti utilizzabili come arma in stanza + inventario, contenuti dei contenitori compresi |
+| `contenitore` | choice | contenitori visibili in stanza o portati (per `riponi`) |
 | `prova_da_usare` | choice | prove in possesso del personaggio |
 | `sincerita` | score 5 | menzogna deliberata → completamente sincero |
 | `bersaglio_voto` | choice | personaggi vivi (vedi *doppio voto* sotto) |

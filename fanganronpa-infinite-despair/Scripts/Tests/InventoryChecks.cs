@@ -41,11 +41,17 @@ public static class InventoryChecks
         inv.Add(giravite);
         Check(inv.Has("martello") && inv.Has("giravite-croce"), "gli oggetti aggiunti si trovano");
         Check(!inv.Has("squadra"), "un oggetto mai aggiunto non c'è");
-        Check(inv.Describe() == "Martello, Giravite a croce", "descrizione nell'ordine di inserimento");
 
-        // Remove toglie uno solo, e solo se c'è.
+        // L'aggiunta istanzia: il prototipo entra come copia viva, col suo seriale — e la
+        // descrizione lo dice, nell'ordine di inserimento.
+        var descrizione = inv.Describe();
+        Check(descrizione.StartsWith("Martello #") && descrizione.Contains(", Giravite a croce #"),
+              "descrizione nell'ordine di inserimento, coi seriali d'istanza");
+
+        // Remove toglie uno solo, e solo se c'è: restituisce la copia viva, non il prototipo.
         var tolto = inv.Remove("martello");
-        Check(tolto == martello, "Remove restituisce l'oggetto tolto");
+        Check(tolto != null && tolto.Id == "martello" && tolto.Serial != null,
+              "Remove restituisce l'istanza tolta");
         Check(!inv.Has("martello") && inv.Has("giravite-croce"), "Remove toglie solo quello richiesto");
         Check(inv.Remove("martello") == null, "Remove su id assente restituisce null");
         Check(inv.Remove("squadra") == null, "Remove su id mai inserito restituisce null");

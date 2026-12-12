@@ -347,6 +347,10 @@ public partial class GameSession : Node
         lock (_logLock) _log = System.Array.Empty<SpokenThought>();
         Memory = new MemoryBook();
         _roomItems.Clear();
+
+        // Un mondo nuovo ha copie nuove: la numerazione per tipo riparte da #01 a ogni
+        // partita, come l'autrice se l'aspetta quando legge "Ago da cucito #01, #02".
+        ItemCatalog.ResetSeriali();
         if (notes != null) SetupLog.AddRange(notes);
         Floors = MapData.BuildFloors(roster);
         CurrentPhase = Phase.Exploration;

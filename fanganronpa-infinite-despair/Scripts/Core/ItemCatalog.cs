@@ -38,6 +38,47 @@ public static class ItemCatalog
     /// <summary>L'oggetto con quell'id completo (<c>base.hammer</c>), o <c>null</c> se non c'è.</summary>
     public static Item? Find(string fullId) => All.FirstOrDefault(i => i.Id == fullId);
 
+    /// <summary>Azzera i seriali: una nuova partita è un mondo nuovo, e la numerazione
+    /// riparte da #01. Lo chiama <c>GameSession.StartSimulation</c>.</summary>
+    public static void ResetSeriali() => _seriali.Clear();
+
+    private static readonly Dictionary<string, int> _seriali = new();
+    private static readonly HashSet<string> _inCorso = new();
+
+    /// <summary>
+    /// Una copia viva dell'oggetto, col suo seriale — una numerazione <b>per tipo</b> che non
+    /// si riutilizza mai, così «Martello #01» resta se stesso anche dopo che il primo martello
+    /// è sparito dalla partita. Se è un contenitore, nasce pieno dal manifest del pacchetto,
+    /// con contenuti a loro volta istanziati (annidamento: ok; un contenitore che contiene,
+    /// direttamente o no, se stesso nasce vuoto e si registra in <see cref="Errors"/> — è un
+    /// pacchetto scritto male, non un motivo per far cadere il gioco con uno stack overflow).
+    /// </summary>
+    public static Item NuovaIstanza(Item prototipo)
+    {
+        int n = _seriali.GetValueOrDefault(prototipo.Id) + 1;
+        _seriali[prototipo.Id] = n;
+        var istanza = prototipo with { Serial = n };
+
+        if (prototipo.Contains.Count > 0 && _inCorso.Add(prototipo.Id))
+        {
+            try
+            {
+                istanza.Contents = new Inventory();
+                foreach (string id in prototipo.Contains)
+                {
+                    var contenuto = Find(id);
+                    if (contenuto == null)
+                        Errors.Add($"{prototipo.Id}: il contenuto \"{id}\" non è in nessun pacchetto; mancante.");
+                    else
+                        istanza.Contents.Add(contenuto);
+                }
+            }
+            finally { _inCorso.Remove(prototipo.Id); }
+        }
+
+        return istanza;
+    }
+
     private static Item[] Load()
     {
         Errors.Clear();

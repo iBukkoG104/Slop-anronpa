@@ -127,11 +127,12 @@ public static class RizzoTurn
         string cose = PromptBuilder.AffordanceWords(ctx.Affordances);
         if (cose.Length > 0) sb.Append($"Nella stanza ci sono: {cose}. ");
 
-        // Gli oggetti veri, in vista e in tasca: è ciò che la cascata «oggetto» offrirà.
+        // Gli oggetti veri, col nome d'istanza e il contenuto dei contenitori: è ciò che la
+        // cascata «oggetto» offrirà, una scelta per copia.
         if (ctx.RoomItems.Count > 0)
-            sb.Append($"In questa stanza si vedono: {string.Join(", ", ctx.RoomItems.Select(i => i.Name))}. ");
+            sb.Append($"In questa stanza si vedono: {Inventory.Descrivi(ctx.RoomItems)}. ");
         if (ctx.CarriedItems.Count > 0)
-            sb.Append($"Porta con sé: {string.Join(", ", ctx.CarriedItems.Select(i => i.Name))}. ");
+            sb.Append($"Porta con sé: {Inventory.Descrivi(ctx.CarriedItems)}. ");
 
         foreach (string nota in ctx.RoomNotes) sb.Append(nota.TrimEnd('.')).Append(". ");
 
@@ -188,13 +189,24 @@ public static class RizzoTurn
 
         // La cascata sugli oggetti (docs/01): si chiede nella stessa richiesta e si scarta
         // dopo, se l'azione scelta la rende irrilevante. Il prefill è condiviso: costa una
-        // suffisso corto, non una seconda inferenza. Le copie dello stesso oggetto (cinque
-        // coltelli sulla rastrelliera) sono una scelta sola: l'id è ciò che torna alla madre.
-        Add(questions, rng, "oggetto", "Se raccoglie o osserva qualcosa, quale oggetto?",
+        // suffisso corto, non una seconda inferenza. Le copie sono scelte separate — i
+        // seriali le distinguono, come il modello ha chiesto («Martello #01», «Martello #02»).
+        Add(questions, rng, "oggetto", "Se raccoglie, osserva o ripone qualcosa, quale oggetto?",
             OggettoOptions(ctx));
 
         Add(questions, rng, "arma", "Se gli serve qualcosa con cui ferire, quale oggetto?",
-            ctx.VisibleWeapons.Select(i => new ChoiceOption(RoomRef.SafeOptionId(i.Id), $"{i.Name} — può servire come arma.")).ToList());
+            ctx.VisibleWeapons.Select(i => new ChoiceOption(RoomRef.SafeOptionId(i.InstanceKey), $"{i.InstanceName} — può servire come arma.")).ToList());
+
+        // Per «riponi»: dove mettere ciò che si porta. Solo contenitori di primo piano —
+        // infilare un contenitore dentro un contenitore dentro un altro è un gioco che
+        // nessuno ha chiesto, e i pacchetti non lo fanno.
+        Add(questions, rng, "contenitore", "Se ripone qualcosa, in quale contenitore?",
+            ctx.RoomItems.Concat(ctx.CarriedItems)
+                .Where(i => i.Contents != null)
+                .Select(i => new ChoiceOption(
+                    RoomRef.SafeOptionId(i.InstanceKey),
+                    $"{i.InstanceName} — {(ctx.RoomItems.Contains(i) ? "giace qui in stanza" : "lo porta con sé")}."))
+                .ToList());
 
         // I sensori: qui l'astensione è informazione, quindi resta permessa.
         questions.Add(new ScoreQuestion
@@ -224,14 +236,16 @@ public static class RizzoTurn
         return questions;
     }
 
-    /// <summary>Le opzioni della cascata «oggetto»: in stanza e in tasca, senza id doppi.
-    /// Dove c'è una copia in stanza e una in tasca vince l'etichetta della stanza, che è
-    /// quella su cui «prendi» può fare qualcosa. L'id opzione è quello sicuro per il
-    /// server (<see cref="RoomRef.SafeOptionId"/>, che mozza il punto del catalogo);
-    /// la madre lo rimappa all'id completo in <c>TurnLoop.Interpret</c>.</summary>
+    /// <summary>Le opzioni della cascata «oggetto»: una per istanza — ciò che giace di primo
+    /// piano, ciò che sta dentro i contenitori (con la provenanza a dire dov'è) e ciò che si
+    /// porta. L'id opzione è la chiave d'istanza resa sicura per il server
+    /// (<see cref="RoomRef.SafeOptionId"/>, che mozza punto e cancelletto); la madre la
+    /// rimappa in <c>TurnLoop.Interpret</c>.</summary>
     private static List<ChoiceOption> OggettoOptions(TurnContext ctx) =>
-        ctx.RoomItems.Select(i => new ChoiceOption(RoomRef.SafeOptionId(i.Id), $"{i.Name} — giace qui in stanza."))
-            .Concat(ctx.CarriedItems.Select(i => new ChoiceOption(RoomRef.SafeOptionId(i.Id), $"{i.Name} — lo porta con sé.")))
+        ctx.Estrattibili.Select(e => new ChoiceOption(
+                RoomRef.SafeOptionId(e.Oggetto.InstanceKey), $"{e.Oggetto.InstanceName} — {e.Dove}."))
+            .Concat(ctx.CarriedItems.Select(i => new ChoiceOption(
+                RoomRef.SafeOptionId(i.InstanceKey), $"{i.InstanceName} — lo porta con sé.")))
             .GroupBy(o => o.Id)
             .Select(g => g.First())
             .ToList();
@@ -284,13 +298,18 @@ public static class RizzoTurn
             opts.Add(new ChoiceOption("segui", "Sta dietro a qualcuno che è qui."));
         }
 
-        // Gli oggetti ora esistono e si vedono da subito: «prendi» se qualcosa giace qui,
-        // «esamina» anche per ciò che si porta addosso.
-        if (ctx.RoomItems.Count > 0)
-            opts.Add(new ChoiceOption("prendi", "Raccoglie e porta con sé un oggetto che è qui."));
+        // Gli oggetti si vedono da subito, e anche dentro i contenitori: «prendi» estrae,
+        // «esamina» guarda da vicino anche ciò che si porta, «riponi» rimette al suo posto
+        // — serve qualcosa in tasca e un contenitore visibile, in stanza o portato.
+        if (ctx.Estrattibili.Count > 0)
+            opts.Add(new ChoiceOption("prendi", "Raccoglie un oggetto che è qui, anche dentro un contenitore."));
 
-        if (ctx.RoomItems.Count + ctx.CarriedItems.Count > 0)
+        if (ctx.Estrattibili.Count + ctx.CarriedItems.Count > 0)
             opts.Add(new ChoiceOption("esamina", "Osserva da vicino un oggetto specifico."));
+
+        if (ctx.CarriedItems.Count > 0
+            && ctx.RoomItems.Concat(ctx.CarriedItems).Any(i => i.Contents != null))
+            opts.Add(new ChoiceOption("riponi", "Ripone in un contenitore qualcosa che porta con sé."));
 
         // Il bias verso l'inazione è documentato: dopo MaxStillTurns turni senza far
         // niente, le azioni che lasciano dov'è si spariscono — <c>perquisisci</c> compreso,

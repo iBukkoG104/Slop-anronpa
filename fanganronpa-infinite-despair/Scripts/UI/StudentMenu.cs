@@ -444,7 +444,7 @@ public partial class StudentMenu : Control
         _titoloFinestra.Text = $"Inventario di {_alunno.Character.DisplayName}";
 
         foreach (Node c in _griglia.GetChildren()) c.QueueFree();
-        var oggetti = _alunno.Inventory.Items.OrderBy(i => i.Name).ToList();
+        var oggetti = _alunno.Inventory.Items.OrderBy(i => i.InstanceName).ToList();
         if (oggetti.Count == 0)
             _griglia.AddChild(new Label { Text = "Inventario vuoto" });
         else
@@ -494,7 +494,7 @@ public partial class StudentMenu : Control
 
         var nome = new Label
         {
-            Text = item.Name,
+            Text = item.InstanceName,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
             CustomMinimumSize = new Vector2(96, 0),
         };
