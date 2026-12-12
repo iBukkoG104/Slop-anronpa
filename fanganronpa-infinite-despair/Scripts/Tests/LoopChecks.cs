@@ -50,6 +50,7 @@ public static class LoopChecks
         CheckBattute(pkg);
         CheckRizzoBudget(pkg);
         CheckOptionIds(pkg);
+        CheckTettoOpzioni();
         CheckAfterThoughts(pkg);
         CheckAnnuncio(pkg);
         CheckOrario(pkg);
@@ -883,6 +884,39 @@ public static class LoopChecks
             "ma la madre lo manda lo stesso nell'unica stanza raggiungibile");
 
         s.QueueFree();
+    }
+
+    /// <summary>
+    /// Il tetto delle opzioni: il server accetta al massimo <see cref="RizzoTurn.MaxOpzioni"/>
+    /// scelte per domanda, e oltre è un 422 che butta via l'intera richiesta. Dal corridoio
+    /// delle camere «destinazione» offre una stanza per studente, e il roster arriva a 32.
+    /// </summary>
+    private static void CheckTettoOpzioni()
+    {
+        // Un contesto artificiale più popolato del tetto: 30 stanze raggiungibili e 30 presenti.
+        var self = new CharacterDefinition { Id = "io", DisplayName = "Io", TrueName = "Io", PackageId = "test" };
+        var io = new Participant { Character = self, Salute = Salute.Nuova(16, new RandomNumberGenerator()) };
+        var ctx = new TurnContext
+        {
+            Self = self,
+            Phase = Phase.Exploration,
+            Reachable = Enumerable.Range(0, 30)
+                .Select(i => new RoomRef("piano", $"stanza{i}", $"Stanza {i}")).ToList(),
+            Present = Enumerable.Range(0, 30)
+                .Select(i => new CharacterDefinition { Id = $"p{i}", DisplayName = $"P{i}", TrueName = $"P{i}", PackageId = "test" })
+                .ToList(),
+        };
+
+        var choice = RizzoTurn.BuildQuestions(io, ctx, new Random(30))
+            .OfType<ChoiceQuestion>().ToList();
+
+        Check(choice.Count > 0, "il blocco con 30+30 contiene domande a scelta");
+        Check(choice.All(q => q.Options.Count <= RizzoTurn.MaxOpzioni),
+            "nessuna domanda supera il tetto di opzioni del server");
+        Check(choice.All(q => q.Options.Select(o => o.Id).Distinct().Count() == q.Options.Count),
+            "e il taglio non crea id doppi");
+        Check(choice.Any(q => q.Options.Count == RizzoTurn.MaxOpzioni),
+            "il taglio è davvero avvenuto: trenta opzioni arrivano esatte al tetto");
     }
 
     // ---------------------------------------------------------------- budget

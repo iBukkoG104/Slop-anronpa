@@ -47,6 +47,12 @@ public static class RizzoTurn
     /// </summary>
     public const int MaxStillTurns = 2;
 
+    /// <summary>Quante opzioni accetta una «choice»: è MAX_SLOTS del server
+    /// (rizzo_flow/schema.py), una lettera di risposta per candidato. Oltre è un 422, e il 422
+    /// butta via l'intera richiesta — il personaggio perde il turno. Il taglio avviene dopo il
+    /// mescolamento, così non sono sempre le stesse opzioni a cadere.</summary>
+    public const int MaxOpzioni = 26;
+
     /// <summary>
     /// L'argomento in parole, per i ricordi e per il registro. Gli id vanno a Rizzo, le
     /// parole alle persone: «parla con Kyoko di chi sospetta» si legge, «di sospetti» no.
@@ -268,13 +274,24 @@ public static class RizzoTurn
     {
         if (options.Count < 2) return;
 
-        questions.Add(new ChoiceQuestion
+        var q = new ChoiceQuestion
         {
             Id = id,
             Instructions = instructions,
             AllowAbstain = false,
             Options = options,
-        }.Shuffled(rng));
+        }.Shuffled(rng);
+
+        // Il tetto a monte (422 del server, vedi MaxOpzioni): si taglia sul miscuglio già
+        // pronto, e le opzioni cadute restano un sottoinsieme legale — Interpret valida
+        // comunque ogni scelta contro ciò che la madre conosce.
+        questions.Add(q.Options.Count <= MaxOpzioni ? q : new ChoiceQuestion
+        {
+            Id = id,
+            Instructions = instructions,
+            AllowAbstain = false,
+            Options = q.Options.Take(MaxOpzioni).ToList(),
+        });
     }
 
     /// <summary>
