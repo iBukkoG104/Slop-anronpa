@@ -423,7 +423,7 @@
         {
           "id": "cucina",
           "nome": "Cucina",
-          "oggetti": []
+          "oggetti": ["base.kitchenKnife", "base.kitchenKnife", "base.kitchenKnife", "base.kitchenKnife", "base.kitchenKnife"]
         },
         {
           "id": "dispensa",

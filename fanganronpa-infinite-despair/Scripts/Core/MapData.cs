@@ -875,20 +875,23 @@ public static class MapData
     /// <summary>
     /// La camera di uno studente: insonorizzata, con una porta che non si scassina.
     ///
-    /// <para>Il kit nei cassetti cambia col sesso del personaggio, e in entrambi i casi
-    /// contiene qualcosa di tagliente o contundente — il che rende ogni camera un'occasione,
-    /// e ogni serata chiusi dentro una scelta.</para>
+    /// <para>Il kit nei cassetti cambia col sesso del personaggio — carpenteria per i
+    /// maschi, cucito per femmine, enby e chi non lo dichiara, come per i pronomi neutri —
+    /// e in entrambi i casi contiene qualcosa di tagliente o contundente — il che rende
+    /// ogni camera un'occasione, e ogni serata chiusi dentro una scelta. È lo stesso
+    /// criterio con cui <c>StartSimulation</c> depos <c>base.carpenteryKit</c> /
+    /// <c>base.sewingKit</c> nella stanza: la descrizione dice, l'inventario conferma.</para>
     /// </summary>
     private static Room StudentRoom(CharacterDefinition c, int x, int y)
     {
-        bool femminile = c.Sex == Sex.Female;
+        bool cucito = c.Sex != Sex.Male;
 
-        string kit = femminile
+        string kit = cucito
             ? "un kit da cucito con aghi, filo di vari spessori, un puntaspilli, forbici da "
             + "sarta e una tavola anatomica con la posizione degli organi vitali"
             : "un kit di carpenteria con un martello, due giraviti, una squadra e una livella";
 
-        string bagno = femminile
+        string bagno = cucito
             ? "Il bagno si chiude dall'interno con un chiavistello."
             : "Il bagno non ha chiavistello né serratura: solo una maniglia.";
 
@@ -906,8 +909,8 @@ public static class MapData
                         + $"dei cassetti con {kit}. In fondo un bagno privato con doccia e WC. "
                         + bagno,
             Affordances = Affordance.Soundproof | Affordance.Weapon | Affordance.Concealment
-                        | (femminile ? Affordance.Blade | Affordance.Lockable
-                                     : Affordance.Blunt | Affordance.Tools),
+                        | (cucito ? Affordance.Blade | Affordance.Lockable
+                                  : Affordance.Blunt | Affordance.Tools),
         };
     }
 

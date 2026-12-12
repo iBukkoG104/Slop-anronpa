@@ -34,6 +34,13 @@ public static class MenuChecks
         Check(ItemCatalog.All.All(i => i.Name.Length > 0 && i.Id.Length > 0),
               "ogni oggetto ha id e nome");
 
+        // Gli id qualificati col pacchetto (<pack>.<id>) sono ciò che oggetti-stanze.json
+        // cita e ciò che le camere chiedono: i kit devono trovarsi per id intero.
+        Check(ItemCatalog.All.All(i => i.Id.Contains('.')), "gli id sono qualificati col pacchetto");
+        Check(ItemCatalog.Find("base.carpenteryKit") != null, "il kit di carpenteria è nel catalogo");
+        Check(ItemCatalog.Find("base.sewingKit") != null, "il kit da cucito è nel catalogo");
+        Check(ItemCatalog.Find("inventato") == null, "un id che non c'è non trova nulla");
+
         // Il clamp del menu: il cursore sta ai bordi, il menu deve restare dentro.
         var schermo = new Rect2(0, 0, 1280, 720);
         var dentro = RoomMenu.ClampToScreen(new Vector2(600, 300), new Vector2(120, 90), schermo);
@@ -52,6 +59,21 @@ public static class MenuChecks
         // a zero vince — si ancora in alto a sinistra, che è il posto più leggibile.
         var enorme = RoomMenu.ClampToScreen(new Vector2(600, 300), new Vector2(2000, 1000), schermo);
         Check(enorme == Vector2.Zero, "menu più grande dello schermo: si ancora a 0,0");
+
+        // Il tooltip della pianta va a capo: righe sotto il limite, parole intere al taglio,
+        // e gli a-capo che il testo già porta restano com'erano.
+        var lungo = RoomCell.Spezza(new string('a', 250), RoomCell.MaxCaratteriTooltip);
+        Check(lungo.Split('\n').Length == 3 && lungo.Split('\n').All(r => r.Length <= RoomCell.MaxCaratteriTooltip),
+              "un testo lungo si spezza in righe da massimo 110 caratteri");
+
+        var conSpazi = RoomCell.Spezza("uno due tre quattro cinque sei", 10);
+        Check(conSpazi.Split('\n').All(r => r.Length <= 10 && r.Trim() == r && r.Length > 0),
+              "il taglio preferisce lo spazio e le righe non iniziano né finiscono con esso");
+
+        Check(RoomCell.Spezza("breve", RoomCell.MaxCaratteriTooltip) == "breve",
+              "un testo corto non si tocca");
+        Check(RoomCell.Spezza("prima\n\nseconda", RoomCell.MaxCaratteriTooltip) == "prima\n\nseconda",
+              "gli a-capo esistenti restano");
 
         GD.Print(_failures == 0 ? "   menu: tutto ok" : $"   menu: {_failures} problemi");
         return _failures;

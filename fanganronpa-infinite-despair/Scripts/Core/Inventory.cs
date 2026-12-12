@@ -14,6 +14,9 @@ public sealed record Item
     public required string Id { get; init; }
     public required string Name { get; init; }
 
+    /// <summary>La categoria dal pacchetto json (es. «Strumenti»). Vuota se il file non la dichiara.</summary>
+    public string Category { get; init; } = "";
+
     public override string ToString() => Name;
 }
 

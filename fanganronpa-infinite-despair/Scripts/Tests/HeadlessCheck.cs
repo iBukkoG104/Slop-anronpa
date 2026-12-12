@@ -157,7 +157,12 @@ public partial class HeadlessCheck : Node
         var session = GameSession.Instance;
         var pkg = PackageLoader.ScanPackages().FirstOrDefault(p => p.Id == packageId);
         if (session != null && pkg != null)
+        {
             session.StartSimulation(pkg);
+
+            // Gli oggetti di avvio, su una partita vera: cucina e kit nelle camere.
+            failures += SpawnChecks.Run(session);
+        }
 
         foreach (string path in new[]
         {

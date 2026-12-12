@@ -1,23 +1,144 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+
 namespace Fanganronpa.Core;
 
 /// <summary>
-/// Gli oggetti che la madre conosce, in un unico elenco. È il catalogo dal quale si
-/// generano gli oggetti nelle stanze e, più avanti, la lista su cui l'autrice sta
-/// raccogliendo: quando arriverà, qui si aggiungono righe — nient'altro da toccare.
+/// Gli oggetti che la madre conosce, letti dai file json dei pacchetti. Il formato è
+/// quello di <c>Assets/Items/base_pack.json</c>: un <c>id_pack</c> e una lista di
+/// categorie, ognuna una lista di oggetti. L'id completo è <c>&lt;id_pack&gt;.&lt;id&gt;</c>
+/// (es. <c>base.carpenteryKit</c>) ed è la chiave con cui la madre verificherà
+/// precondizioni e prove, e con cui <c>oggetti-stanze.json</c> cita gli oggetti nelle stanze.
 ///
-/// <para>Perché un catalogo fisso e non generazione casuale: l'id è la chiave con cui la
-/// madre verificherà precondizioni e prove; un oggetto inventato a runtime non ha
-/// precondizioni verificabili, e due partite non sarebbero paragonabili.</para>
+/// <para>I pacchetti si leggono da <c>res://Assets/Items/</c> (quelli spediti col gioco) e
+/// da <c>user://Items/</c> (quelli dell'autrice o dell'utente, che a parità di id vincono
+/// sui primi): la prima lettura crea la cartella utente, così c'è dove trascinare i propri
+/// json. Il caricamento non lancia mai eccezioni verso l'alto — come <c>PackageLoader</c>
+/// coi pacchetti di personaggi: un file scritto male finisce in <see cref="Errors"/> e salta.</para>
+///
+/// <para>Per ora del file si leggono id, nome e categoria: danno, sanguinamento e contenuti
+/// dei contenitori arriveranno quando ci sarà chi li consuma.</para>
 /// </summary>
 public static class ItemCatalog
 {
-    /// <summary>Il kit di carpenteria, come richiesto dall'autrice, per ora l'unico oggetto esistente.</summary>
-    public static readonly Item[] All =
+    /// <summary>Le cartelle da scandire, in ordine: le ultime vincono a parità di id.</summary>
+    public static readonly string[] Roots = { "res://Assets/Items", "user://Items" };
+
+    /// <summary>Problemi dell'ultima lettura, per chi vuole mostrarli o verificarli.</summary>
+    public static List<string> Errors { get; } = new();
+
+    private static Item[]? _all;
+
+    /// <summary>Il catalogo, caricato alla prima richiesta e tenuto per tutta la sessione.</summary>
+    public static Item[] All => _all ??= Load();
+
+    /// <summary>L'oggetto con quell'id completo (<c>base.hammer</c>), o <c>null</c> se non c'è.</summary>
+    public static Item? Find(string fullId) => All.FirstOrDefault(i => i.Id == fullId);
+
+    private static Item[] Load()
     {
-        new() { Id = "martello",       Name = "Martello" },
-        new() { Id = "giravite-croce", Name = "Giravite a croce" },
-        new() { Id = "giravite-taglio", Name = "Giravite a taglio" },
-        new() { Id = "squadra",        Name = "Squadra" },
-        new() { Id = "livella",        Name = "Livella" },
-    };
+        Errors.Clear();
+        var perId = new Dictionary<string, Item>();
+
+        foreach (string root in Roots)
+        {
+            // La cartella utente nasce qui: vuota ma esistente, perché c'è dove mettere i
+            // pacchetti propri. Quella di res:// esiste per costruzione.
+            if (!DirAccess.DirExistsAbsolute(root))
+                DirAccess.MakeDirRecursiveAbsolute(root);
+
+            using var dir = DirAccess.Open(root);
+            if (dir == null)
+            {
+                Errors.Add($"Cartella oggetti illeggibile: {root}");
+                continue;
+            }
+
+            // GetFiles non ordina: l'ordine decide chi vince a parità di id, quindi lo fissa.
+            var files = dir.GetFiles().Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).ToArray();
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            foreach (string file in files)
+                ReadPack($"{root}/{file}", perId);
+        }
+
+        return perId.Values.OrderBy(i => i.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>Legge un pacchetto e versa i suoi oggetti in <paramref name="perId"/>.</summary>
+    private static void ReadPack(string path, Dictionary<string, Item> perId)
+    {
+        string raw;
+        using (var f = FileAccess.Open(path, FileAccess.ModeFlags.Read))
+        {
+            if (f == null)
+            {
+                Errors.Add($"{path}: illeggibile; saltato.");
+                return;
+            }
+            raw = f.GetAsText();
+        }
+
+        JsonElement root;
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            root = doc.RootElement.Clone();
+        }
+        catch (JsonException e)
+        {
+            Errors.Add($"{path}: JSON non valido ({e.Message}); saltato.");
+            return;
+        }
+
+        string pack = Str(root, "id_pack", "");
+        if (root.ValueKind != JsonValueKind.Object || pack.Length == 0)
+        {
+            // Non è un pacchetto di oggetti: si tira avanti senza rompere il gioco.
+            Errors.Add($"{path}: manca \"id_pack\", non è un pacchetto oggetti; saltato.");
+            return;
+        }
+
+        if (!root.TryGetProperty("categories", out var cats) || cats.ValueKind != JsonValueKind.Array)
+        {
+            Errors.Add($"{path}: manca l'array \"categories\"; saltato.");
+            return;
+        }
+
+        foreach (var cat in cats.EnumerateArray())
+        {
+            // Ogni categoria è un oggetto con una chiave sola: la chiave è il nome
+            // («Strumenti», «Armi»…), il valore è la lista degli oggetti.
+            foreach (var prop in cat.EnumerateObject())
+            {
+                if (prop.Value.ValueKind != JsonValueKind.Array) continue;
+
+                foreach (var entry in prop.Value.EnumerateArray())
+                {
+                    string id = Str(entry, "id", "");
+                    string name = Str(entry, "name", "");
+                    if (id.Length == 0 || name.Length == 0)
+                    {
+                        Errors.Add($"{path}: oggetto senza \"id\" o \"name\" in \"{prop.Name}\"; saltato.");
+                        continue;
+                    }
+
+                    string fullId = $"{pack}.{id}";
+                    var item = new Item { Id = fullId, Name = name, Category = prop.Name };
+                    if (!perId.TryAdd(fullId, item))
+                    {
+                        perId[fullId] = item;
+                        Errors.Add($"{fullId}: id duplicato, vince quello di {path}.");
+                    }
+                }
+            }
+        }
+    }
+
+    private static string Str(JsonElement e, string key, string fallback) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String
+            ? v.GetString() ?? fallback
+            : fallback;
 }

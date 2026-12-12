@@ -243,7 +243,7 @@
   porta completamente IMPOSSIBILE DA SCASSINARE (Monokuma certified). dentro
   la stanza è presente un letto comodo, un tavolo, una sedia, una scrivania,
   un orologio da muro, un cestino, dei cassetti contenenti un kit da cucito
-  con ago, puntale, vari tipi di filo, forbici da cucito e una mappa con la
+  con ago, ditale, vari tipi di filo, forbici da cucito e una mappa con la
   posizione di tutti gli organi vitali del corpo umano. è presente anche un
   block notes con una matita e un bagno con una doccia e un WC; la porta del
   bagno possiede un meccanismo di chiusura dall'interno, per permettere alla

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Godot;
 using Fanganronpa.Core;
 
@@ -40,6 +41,48 @@ public partial class RoomCell : PanelContainer
     /// <summary>Il segnale si collega una volta sola: <c>_Ready</c> corre due volte, a mano
     /// in <see cref="Create"/> e da Godot quando la cella entra nell'albero.</summary>
     private bool _wired;
+
+    /// <summary>La larghezza massima del tooltip, in caratteri per riga.</summary>
+    public const int MaxCaratteriTooltip = 110;
+
+    /// <summary>
+    /// Spezza il testo in righe lunghe al massimo <paramref name="max"/> caratteri, tagliando
+    /// allo spazio quando c'è — le parole restano intere — e rispettando gli a-capo già
+    /// presenti nel testo. Puro: verificato in <c>MenuChecks</c>.
+    /// </summary>
+    public static string Spezza(string testo, int max)
+    {
+        var righe = testo.Split('\n');
+        for (int i = 0; i < righe.Length; i++)
+            righe[i] = SpezzaRiga(righe[i], max);
+        return string.Join('\n', righe);
+    }
+
+    /// <summary>Lo spezzamento di una riga sola, senza a-capo.</summary>
+    private static string SpezzaRiga(string riga, int max)
+    {
+        if (riga.Length <= max) return riga;
+
+        var sb = new StringBuilder();
+        int inizio = 0;
+        while (inizio < riga.Length)
+        {
+            int fine = Math.Min(inizio + max, riga.Length);
+            if (fine < riga.Length)
+            {
+                // Se c'è uno spazio prima del limite, il taglio lì: la parola sta intera.
+                int spazio = riga.LastIndexOf(' ', fine - 1, fine - inizio);
+                if (spazio > inizio) fine = spazio;
+            }
+            if (sb.Length > 0) sb.Append('\n');
+            sb.Append(riga, inizio, fine - inizio);
+
+            // Il taglio ha lasciato lo spazio indietro: non deve iniziare la riga dopo.
+            inizio = fine;
+            while (inizio < riga.Length && riga[inizio] == ' ') inizio++;
+        }
+        return sb.ToString();
+    }
 
     public override void _Ready()
     {
@@ -102,6 +145,10 @@ public partial class RoomCell : PanelContainer
         {
             _items.Visible = false;
         }
+
+        // Il tooltip di Godot è una label senza autowrap: una descrizione lunga esce dallo
+        // schermo. Lo spezziamo noi, a larghezza fissa di caratteri.
+        TooltipText = Spezza(TooltipText, MaxCaratteriTooltip);
 
         foreach (Node c in _occupants.GetChildren()) c.QueueFree();
         _segnalini.Clear();

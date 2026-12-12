@@ -368,7 +368,8 @@ public partial class GameSession : Node
             PackageLoader.EnsureMarker(def);
 
             string roomId = MapData.StudentRoomId(def);
-            if (dorm?.Find(roomId) == null)
+            bool cameraTrovata = dorm?.Find(roomId) != null;
+            if (!cameraTrovata)
             {
                 // Non dovrebbe succedere: significherebbe che la mappa e il cast non
                 // combaciano. Meglio il corridoio che una stanza inesistente.
@@ -383,7 +384,23 @@ public partial class GameSession : Node
                 RoomId = roomId,
                 Salute = Salute.Nuova(def.Eta, semeSalute),
             });
+
+            // Il kit nei cassetti della camera: carpenteria per i maschi, cucito per tutte
+            // le altre (femmine, enby e chi non lo dichiara, come per i pronomi neutri).
+            // La descrizione della stanza lo nomina da tempo; qui diventa raccogliibile.
+            if (cameraTrovata)
+            {
+                string kitId = def.Sex == Sex.Male ? "base.carpenteryKit" : "base.sewingKit";
+                var kit = ItemCatalog.Find(kitId);
+                if (kit == null)
+                    GD.PushWarning($"[GameSession] {kitId} non è nel catalogo: camera di {def.Id} senza kit.");
+                else
+                    ItemsIn(roomId).Add(kit);
+            }
         }
+
+        // Poi ciò che l'autrice ha scritto a mano per le stanze comuni (cucina, magazzini…).
+        OggettiStanza.Spawn(this);
 
         // Il registro si apre prima dell'annuncio d'apertura: quello e' la prima voce
         // della partita, e una cronaca che comincia dal turno 2 non spiega niente.

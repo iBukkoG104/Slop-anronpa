@@ -7,8 +7,8 @@ namespace Fanganronpa.UI;
 /// <summary>
 /// Il menu di stanza, in stile Project Zomboid: tasto destro sulla cella della pianta, e
 /// il menu compare sul cursore. La voce radice è «Strumenti», che apre al passaggio il
-/// sottomenu «Genera oggetto» col catalogo; le categorie sono per ora «N/A» in attesa del
-/// json degli oggetti.
+/// sottomenu «Genera oggetto» col catalogo, per categoria come la dichiara il pacchetto
+/// json — chi non ne ha mostra «N/A».
 ///
 /// <para>È un <see cref="Control"/> nella scena e non una finestra popup a sé: i popup di
 /// Godot, mentre sono aperti, si prendono tutto l'input — né <c>_Input</c> né il segnale
@@ -177,11 +177,9 @@ public partial class RoomMenu : Control
         nome.VerticalAlignment = VerticalAlignment.Center;
         riga.AddChild(nome);
 
-        // La colonna categoria è a larghezza fissa: quando il json porterà le categorie
-        // vere, basta cambiare questo testo.
         var categoria = new Label
         {
-            Text = "N/A",
+            Text = item.Category.Length > 0 ? item.Category : "N/A",
             CustomMinimumSize = new Vector2(90, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };

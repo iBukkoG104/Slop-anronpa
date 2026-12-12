@@ -1,0 +1,197 @@
+{
+    "note": [
+        "Questo è un sample di oggetti che saranno presenti in-game. ",
+        "Questa lista è divisa in categorie. Ogni categoria ha una lista di oggetti, e ogni oggetto possiede: ",
+
+        "id: codice identificativo dell'oggetto",
+        "name: il nome dell'oggetto; ",
+        "description: descrizione breve di un oggetto; ",
+        "isContainer: variabile booleana che indica se l'oggetto è un contenitore; ",
+        "isWeapon: variabile booleana che indica se l'oggetto è un'arma; ",
+        "isTool: variabile booleana che indica se l'oggetto è uno strumento; ",
+        "contains: (se contenitore, opzionale) array contenente una lista con gli id degli oggetti",
+        "damageType: (se arma, opzionale) indica il tipo di danno dell'arma; ",
+        "damage: (se arma, opzionale) indica quanto danno causa alla parte del corpo; ",
+        "causesBleeding:  (se arma, opzionale) booleana indica se causa sanguinamento; ",
+        "bleedingSeverity (se causesBleeding==true) indica il 'rate' di quanto sangue viene perso; può esssere `very_low`, `low`, `medium`, `high`, `very_high`. ",
+
+        "Questa lista di oggetti ha anche un id_pack proprio, `base`, in quanto sarebbe possibile aggiungere i propri oggetti. ",
+        "gli oggetti vengono parsati come <id_pack>.<id[_object]>."
+    ],
+
+    "id_pack": "base",
+    "categories": [
+        {
+            "Strumenti": [
+                {
+                    "id": "hammer",
+                    "name": "Martello",
+                    "description": "Martello da carpenteria classico.",
+                    "isContainer": false,
+                    "isWeapon": true,
+                    "isTool": true,
+                    "damageType": "bludgeoning",
+                    "damage": 10,
+                    "causesBleeding": false
+                },
+                {
+                    "id": "level",
+                    "name": "Livella",
+                    "description": "Livella da carpenteria classica.",
+                    "isContainer": false,
+                    "isWeapon": true,
+                    "isTool": true,
+                    "damageType": "bludgeoning",
+                    "damage": 2,
+                    "causesBleeding": false
+                },
+                {
+                    "id": "screwdriverPH",
+                    "name": "Giravite a croce",
+                    "description": "Giravite a croce Philips#00.",
+                    "isContainer": false,
+                    "isWeapon": true,
+                    "isTool": true,
+                    "damageType": "piercing",
+                    "damage": 6,
+                    "causesBleeding": true,
+                    "bleedingSeverity": "low"
+                },
+                {
+                    "id": "screwdriverCUT",
+                    "name": "Giravite a taglio",
+                    "description": "Giravite a taglio #00.",
+                    "isContainer": false,
+                    "isWeapon": true,
+                    "isTool": true,
+                    "damageType": "piercing",
+                    "damage": 6,
+                    "causesBleeding": true,
+                    "bleedingSeverity": "low"
+                },
+                {
+                    "id": "scissors",
+                    "name": "Forbici",
+                    "description": "Forbici appuntite che tagliano molto bene.",
+                    "isContainer": false,
+                    "isWeapon": true,
+                    "isTool": true,
+                    "damageType": "slashing",
+                    "damage": 4,
+                    "causesBleeding": true,
+                    "bleedingSeverity": "low"
+                }
+            ]
+        },
+        {
+            "Robaccia": [
+                {
+                    "id": "bodyNote",
+                    "name": "Nota: \"Mappa del corpo umano di Monokuma\"",
+                    "description": "Una nota che mostra con grande dettaglio le zone del corpo umano e le posizioni degli organi vitali e non vitali, più alcune nozioni su come cucire le ferite.",
+                    "isContainer": false,
+                    "isWeapon": false,
+                    "isTool": false
+                }
+            ]
+        },
+        {
+            "Armi": [
+                {
+                    "id": "kitchenKnife",
+                    "name": "Coltello da cucina",
+                    "description": "Un coltello da cucina molto affilato, con cui si possono preparare buonissimi pasti, o commettere atroci omicidi.",
+                    "isContainer": false,
+                    "isWeapon": true,
+                    "isTool": true,
+                    "damageType": "slashing",
+                    "damage": 9,
+                    "causesBleeding": true,
+                    "bleedingSeverity": "medium"
+                }
+            ]
+        },
+        {
+            "Cucito": [
+                {
+                    "id": "sewingNeedle",
+                    "name": "Ago da cucito",
+                    "description": "Un semplice ago da cucito appuntito.",
+                    "isContainer": false,
+                    "isWeapon": true,
+                    "isTool": true,
+                    "damageType": "piercing",
+                    "damage": 0.5,
+                    "causesBleeding": true,
+                    "bleedingSeverity": "very_low"
+                },
+                {
+                    "id": "thimble",
+                    "name": "Ditale",
+                    "description": "Un ditale in metallo per usare un ago da cucito in sicurezza.",
+                    "isContainer": false,
+                    "isWeapon": false,
+                    "isTool": true
+                },
+                {
+                    "id": "threadWhite",
+                    "name": "Filo bianco da cucito",
+                    "description": "Del filo di colore bianco per rammendare dei tessuti.",
+                    "isContainer": false,
+                    "isWeapon": false,
+                    "isTool": false
+                },
+                {
+                    "id": "threadBlack",
+                    "name": "Filo nero da cucito",
+                    "description": "Del filo di colore nero per rammendare dei tessuti.",
+                    "isContainer": false,
+                    "isWeapon": false,
+                    "isTool": false
+                },
+                {
+                    "id": "threadRed",
+                    "name": "Filo rosso da cucito",
+                    "description": "Del filo di colore rosso per rammendare dei tessuti.",
+                    "isContainer": false,
+                    "isWeapon": false,
+                    "isTool": false
+                },
+                {
+                    "id": "sewingScissors",
+                    "name": "Forbici da cucito",
+                    "description": "Forbici da cucito usate per tagliare piccoli pezzi di filo.",
+                    "isContainer": false,
+                    "isWeapon": true,
+                    "isTool": true,
+                    "damageType": "slashing",
+                    "damage": 2,
+                    "causesBleeding": true,
+                    "bleedingSeverity": "very_low"
+                }
+            ]
+        },
+        {
+            "Contenitore": [
+                {
+                    "id": "carpenteryKit",
+                    "name": "Kit di carpenteria",
+                    "description": "Kit di carpenteria base.",
+                    "isContainer": true,
+                    "isWeapon": false,
+                    "isTool": false,
+                    "contains": ["base.hammer", "base.level", "base.screwdriverPH", "base.screwdriverCUT"]
+                },
+                {
+                    "id": "sewingKit",
+                    "name": "Kit da cucito",
+                    "description": "Kit da cucito base.",
+                    "isContainer": true,
+                    "isWeapon": false,
+                    "isTool": false,
+                    "contains": ["base.sewingNeedle", "base.thimble", "base.threadWhite","base.threadBlack", "base.threadRed", "base.sewingScissors", "base.bodyNote"]
+                }
+            ]
+        }
+    ]
+}
