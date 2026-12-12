@@ -402,11 +402,15 @@ public sealed class TurnLoop
             if (cosa == null && inTasca.Count == 1) cosa = inTasca[0];
 
             var contenitori = ctx.RoomItems.Concat(ctx.CarriedItems).Where(i => i.Contents != null).ToList();
-            string? dove = Rimappa(decisioni["contenitore"]?.Sample(_rng), soloTasche: true);
+            string? dove = Rimappa(decisioni["contenitore"]?.Sample(_rng), soloTasche: false);
             if (dove == null && contenitori.Count == 1) dove = contenitori[0].InstanceKey;
 
-            // Rimettere ciò che non si porta, o in un contenitore che non si vede: no.
-            if (cosa != null && dove != null && inTasca.Contains(cosa))
+            // Rimettere ciò che non si porta, o in un contenitore che non si vede: no. E riporre una
+            // cosa dentro se stessa la cancellerebbe dal mondo — è l'unico caso in cui i due ripieghi
+            // della madre scelgono la stessa istanza (chi porta solo il proprio kit).
+            if (cosa != null && dove != null && cosa != dove
+                && inTasca.Contains(cosa)
+                && contenitori.Any(c => c.InstanceKey == dove))
             {
                 esito.ItemId = cosa;
                 esito.ContainerKey = dove;

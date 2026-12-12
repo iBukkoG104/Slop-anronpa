@@ -40,6 +40,8 @@ public static class OggettiChecks
         CheckCorsa(pkg);
         CheckEstrai(pkg);
         CheckRiponi(pkg);
+        CheckRiponiInStanza(pkg);
+        CheckRiponiSeStesso(pkg);
         CheckContenuti(pkg);
         CheckEsamina(pkg);
         CheckPerquisisci(pkg);
@@ -259,6 +261,66 @@ public static class OggettiChecks
         Check(s.Memory.For(p.Character.Id).Facts.Any(f =>
                   f.Text.Contains($"hai riposto {copia.InstanceName} in {kit.InstanceName}")),
             "il riposto finisce in memoria");
+
+        s.QueueFree();
+    }
+
+    /// <summary>«riponi» col kit in tasca e un secondo kit in camera: due contenitori visibili,
+    /// la domanda viene posta davvero, e l'oggetto finisce nel kit della stanza.</summary>
+    private static void CheckRiponiInStanza(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+        var p = s.Participants[0];
+        var stanza = MapData.StudentRoomId(p.Character);
+        string kitId = KitDi(p.Character);
+
+        // Il kit in tasca è quello di camera, tolto di lì; il secondo kit lo semina qui:
+        // servono due contenitori visibili, o la domanda non si porrebbe nemmeno.
+        var kitTasca = s.ItemsIn(stanza).Items.First(i => i.Id == kitId);
+        s.ItemsIn(stanza).RemoveInstance(kitTasca.InstanceKey);
+        p.Inventory.Add(kitTasca);
+        s.ItemsIn(stanza).Add(ItemCatalog.Find(kitId)!);
+        var kitStanza = s.ItemsIn(stanza).Items
+            .First(i => i.Id == kitId && i.InstanceKey != kitTasca.InstanceKey);
+
+        var loop = new TurnLoop(s, Thinker(), Decider(_ => new()
+        {
+            ["azione"] = "riponi",
+            ["oggetto"] = RoomRef.SafeOptionId(kitTasca.InstanceKey),
+            ["contenitore"] = RoomRef.SafeOptionId(kitStanza.InstanceKey),
+        }), new Random(23));
+        var esiti = loop.RunTurnAsync().GetAwaiter().GetResult();
+
+        var esito = esiti.Outcomes.First(o => o.Who == p);
+        Check(esito.Action == "riponi", "riporre nel kit che giace in stanza è un'azione che si applica");
+        Check(p.Inventory.IsEmpty, "la tasca resta vuota");
+        Check(kitStanza.Contents!.Items.Any(i => i.InstanceKey == kitTasca.InstanceKey),
+            "e il kit in tasca finisce dentro il kit della stanza");
+
+        s.QueueFree();
+    }
+
+    /// <summary>Chi porta solo il proprio kit e ripone: i due ripieghi della madre sceglierebbero
+    /// la stessa istanza — il kit dentro se stesso, cancellato dal mondo. Ora decade in «resta».</summary>
+    private static void CheckRiponiSeStesso(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+        var p = s.Participants[0];
+        var stanza = MapData.StudentRoomId(p.Character);
+        string kitId = KitDi(p.Character);
+
+        var kit = s.ItemsIn(stanza).Items.First(i => i.Id == kitId);
+        s.ItemsIn(stanza).RemoveInstance(kit.InstanceKey);
+        p.Inventory.Add(kit);   // solo lui in tasca, nessun altro contenitore visibile
+
+        var loop = new TurnLoop(s, Thinker(), Decider(_ => new() { ["azione"] = "riponi" }), new Random(24));
+        var esiti = loop.RunTurnAsync().GetAwaiter().GetResult();
+
+        var esito = esiti.Outcomes.First(o => o.Who == p);
+        Check(esito.Action == "resta", "riporre il kit dentro se stesso decade in «resta»");
+        Check(p.Inventory.Items.Count == 1 && p.Inventory.Has(kitId), "il kit è ancora in tasca");
+        Check(kit.Contents!.Items.All(i => i.InstanceKey != kit.InstanceKey),
+            "e il kit non contiene se stesso");
 
         s.QueueFree();
     }
