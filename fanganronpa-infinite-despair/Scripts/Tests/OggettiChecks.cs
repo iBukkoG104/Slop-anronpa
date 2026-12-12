@@ -44,6 +44,7 @@ public static class OggettiChecks
         CheckRiponiSeStesso(pkg);
         CheckContenuti(pkg);
         CheckEsamina(pkg);
+        CheckEsaminaNonAzzera(pkg);
         CheckPerquisisci(pkg);
         CheckArma(pkg);
 
@@ -385,6 +386,32 @@ public static class OggettiChecks
                   f.Text.Contains("hai esaminato Coltello da cucina")
                   && f.Text.Contains("che porti con te")),
             "anche ciò che è in tasca si può esaminare");
+
+        s.QueueFree();
+    }
+
+    /// <summary>«esamina» non cambia niente nel mondo: due turni di fila sullo stesso oggetto
+    /// sono due turni fermi, e il contatore dell'inazione lo nota.</summary>
+    private static void CheckEsaminaNonAzzera(CharacterPackage pkg)
+    {
+        var s = NewSession(pkg);
+        var p = s.Participants[0];
+        p.FloorId = MapData.StartFloor;
+        p.RoomId = "cucina";
+
+        var sonda = new TurnLoop(s, Thinker(), Decider(_ => new()), new Random(25));
+        var primo = sonda.BuildContext(p).Estrattibili
+            .First(e => e.Oggetto.Id == "base.kitchenKnife").Oggetto;
+
+        var loop = new TurnLoop(s, Thinker(), Decider(_ => new()
+        {
+            ["azione"] = "esamina",
+            ["oggetto"] = RoomRef.SafeOptionId(primo.InstanceKey),
+        }), new Random(25));
+        loop.RunTurnAsync().GetAwaiter().GetResult();
+        loop.RunTurnAsync().GetAwaiter().GetResult();
+
+        Check(p.StillTurns == 2, "due esaminate di fila sono due turni fermi");
 
         s.QueueFree();
     }

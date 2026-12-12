@@ -458,8 +458,10 @@ public sealed class TurnLoop
             // muoversi: parlare, seguire qualcuno e prendere o riporre un oggetto
             // sono il contrario dello starsene fermi, e contarli come inazione
             // vorrebbe dire cacciare dalla stanza proprio le persone che hanno fatto
-            // qualcosa.
-            if (mosso || o.Action is "parla" or "segui" or "prendi" or "esamina" or "riponi")
+            // qualcosa. «esamina» invece resta un modo di non decidere: non cambia
+            // niente nel mondo, e senza contarlo chi vuole stare fermo esamina lo
+            // stesso oggetto ogni ora, per sempre.
+            if (mosso || o.Action is "parla" or "segui" or "prendi" or "riponi")
                 p.StillTurns = 0;
             else p.StillTurns++;
 
