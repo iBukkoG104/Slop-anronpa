@@ -41,6 +41,16 @@ public static class MenuChecks
         Check(ItemCatalog.Find("base.sewingKit") != null, "il kit da cucito è nel catalogo");
         Check(ItemCatalog.Find("inventato") == null, "un id che non c'è non trova nulla");
 
+        // Ciò che il loop dei turni consuma dal pacchetto: la descrizione per «esamina»,
+        // le armi per la cascata «arma», i contenuti per i kit che si portano interi.
+        var kit = ItemCatalog.Find("base.carpenteryKit");
+        Check(kit != null && kit.Contains.Contains("base.hammer") && kit.Description.Length > 0,
+              "il kit di carpenteria porta contenuti e descrizione");
+        Check(ItemCatalog.Find("base.screwdriverPH")?.IsWeapon == true,
+              "il giravite è un'arma per il pacchetto");
+        Check(ItemCatalog.Find("base.thimble")?.IsWeapon == false,
+              "il ditale non è un'arma");
+
         // Il clamp del menu: il cursore sta ai bordi, il menu deve restare dentro.
         var schermo = new Rect2(0, 0, 1280, 720);
         var dentro = RoomMenu.ClampToScreen(new Vector2(600, 300), new Vector2(120, 90), schermo);

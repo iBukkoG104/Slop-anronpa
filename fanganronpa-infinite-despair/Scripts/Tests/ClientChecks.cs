@@ -62,7 +62,7 @@ public static class ClientChecks
         ["ultimo_pensiero"] = "Takumi è solo. Nessuno mi ha vista arrivare fin qui.",
         ["fatti_oggettivi"] = new JsonObject
         {
-            ["arma_disponibile_in_stanza"] = true,
+            ["arma_disponibile"] = true,
             ["uscite_dalla_stanza"] = 1,
         },
     };

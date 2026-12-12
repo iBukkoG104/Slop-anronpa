@@ -136,6 +136,10 @@ public partial class HeadlessCheck : Node
         // L'inventario dei personaggi: cosa entra, cosa esce, e che non si mescoli.
         failures += InventoryChecks.Run();
 
+        // Gli oggetti nel loop dei turni: prendi, esamina, perquisisci e le armi
+        // davvero presenti, anche dentro i contenitori.
+        failures += OggettiChecks.Run();
+
         // La salute fisica: undici parti del corpo, il sangue per età, le soglie del
         // 30% e del 45% esatte, e il gruppo sanguigno pescato una volta per partita.
         failures += SaluteChecks.Run();

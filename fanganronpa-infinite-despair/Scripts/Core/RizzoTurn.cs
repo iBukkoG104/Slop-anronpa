@@ -127,6 +127,12 @@ public static class RizzoTurn
         string cose = PromptBuilder.AffordanceWords(ctx.Affordances);
         if (cose.Length > 0) sb.Append($"Nella stanza ci sono: {cose}. ");
 
+        // Gli oggetti veri, in vista e in tasca: è ciò che la cascata «oggetto» offrirà.
+        if (ctx.RoomItems.Count > 0)
+            sb.Append($"In questa stanza si vedono: {string.Join(", ", ctx.RoomItems.Select(i => i.Name))}. ");
+        if (ctx.CarriedItems.Count > 0)
+            sb.Append($"Porta con sé: {string.Join(", ", ctx.CarriedItems.Select(i => i.Name))}. ");
+
         foreach (string nota in ctx.RoomNotes) sb.Append(nota.TrimEnd('.')).Append(". ");
 
         return sb.ToString().TrimEnd();
@@ -140,7 +146,13 @@ public static class RizzoTurn
     {
         ["persone_presenti"] = ctx.Present.Count,
         ["uscite_dalla_stanza"] = ctx.Reachable.Count,
-        ["arma_disponibile_in_stanza"] = ctx.Affordances.HasFlag(Affordance.Weapon),
+
+        // La precondizione dura dell'omicidio, già risolta dalla madre: un'arma esiste se
+        // è in stanza, in tasca, o dentro un contenitore che sta lì — oppure la stanza la
+        // dichiara per conto suo (una macchina che taglia è un'arma anche senza oggetti).
+        ["arma_disponibile"] = ctx.VisibleWeapons.Count > 0 || ctx.Affordances.HasFlag(Affordance.Weapon),
+        ["oggetti_in_stanza"] = ctx.RoomItems.Count,
+        ["oggetti_portati"] = ctx.CarriedItems.Count,
         ["stanza_insonorizzata"] = ctx.Affordances.HasFlag(Affordance.Soundproof),
         ["stanza_sorvegliata"] = ctx.Affordances.HasFlag(Affordance.Surveillance),
         ["turni_di_fila_senza_fare_niente"] = self.StillTurns,
@@ -174,6 +186,16 @@ public static class RizzoTurn
             Add(questions, rng, "argomento", "Se parla, di cosa parla?", Topics);
         }
 
+        // La cascata sugli oggetti (docs/01): si chiede nella stessa richiesta e si scarta
+        // dopo, se l'azione scelta la rende irrilevante. Il prefill è condiviso: costa una
+        // suffisso corto, non una seconda inferenza. Le copie dello stesso oggetto (cinque
+        // coltelli sulla rastrelliera) sono una scelta sola: l'id è ciò che torna alla madre.
+        Add(questions, rng, "oggetto", "Se raccoglie o osserva qualcosa, quale oggetto?",
+            OggettoOptions(ctx));
+
+        Add(questions, rng, "arma", "Se gli serve qualcosa con cui ferire, quale oggetto?",
+            ctx.VisibleWeapons.Select(i => new ChoiceOption(RoomRef.SafeOptionId(i.Id), $"{i.Name} — può servire come arma.")).ToList());
+
         // I sensori: qui l'astensione è informazione, quindi resta permessa.
         questions.Add(new ScoreQuestion
         {
@@ -201,6 +223,18 @@ public static class RizzoTurn
 
         return questions;
     }
+
+    /// <summary>Le opzioni della cascata «oggetto»: in stanza e in tasca, senza id doppi.
+    /// Dove c'è una copia in stanza e una in tasca vince l'etichetta della stanza, che è
+    /// quella su cui «prendi» può fare qualcosa. L'id opzione è quello sicuro per il
+    /// server (<see cref="RoomRef.SafeOptionId"/>, che mozza il punto del catalogo);
+    /// la madre lo rimappa all'id completo in <c>TurnLoop.Interpret</c>.</summary>
+    private static List<ChoiceOption> OggettoOptions(TurnContext ctx) =>
+        ctx.RoomItems.Select(i => new ChoiceOption(RoomRef.SafeOptionId(i.Id), $"{i.Name} — giace qui in stanza."))
+            .Concat(ctx.CarriedItems.Select(i => new ChoiceOption(RoomRef.SafeOptionId(i.Id), $"{i.Name} — lo porta con sé.")))
+            .GroupBy(o => o.Id)
+            .Select(g => g.First())
+            .ToList();
 
     /// <summary>
     /// Aggiunge una domanda a scelta <b>solo se ha almeno due opzioni</b>.
@@ -234,9 +268,8 @@ public static class RizzoTurn
     /// queste: offrirne una che la madre non sa applicare produce un turno che non succede,
     /// senza che niente segnali l'errore.
     ///
-    /// <para>Per questo mancano <c>prendi</c> ed <c>esamina</c>: non esistono ancora oggetti
-    /// (punto 7). E manca <c>uccidi</c>, che non è una dimenticanza ma il progetto —
-    /// chiederlo a Rizzo dà p = 0.0006, l'omicidio lo decide la policy della madre.</para>
+    /// <para>Manca <c>uccidi</c>, che non è una dimenticanza ma il progetto — chiederlo a
+    /// Rizzo dà p = 0.0006, l'omicidio lo decide la policy della madre.</para>
     /// </summary>
     public static List<ChoiceOption> LegalActions(Participant self, TurnContext ctx)
     {
@@ -251,16 +284,21 @@ public static class RizzoTurn
             opts.Add(new ChoiceOption("segui", "Sta dietro a qualcuno che è qui."));
         }
 
-        // Le tre che lasciano il personaggio dov'è. Il bias verso l'inazione e'
-        // documentato: dopo MaxStillTurns turni senza far niente spariscono tutte,
-        // altrimenti ci si pianta in una stanza per tutta la partita. Anche
-        // <c>perquisisci</c>, che sembra attiva ma non lo e': in esplorazione non c'e'
-        // ancora niente da trovare (punto 7), quindi frugare per la terza volta nella
-        // stessa stanza e' solo un modo di non decidere. In investigazione invece e' il
-        // mestiere, e li' resta.
+        // Gli oggetti ora esistono e si vedono da subito: «prendi» se qualcosa giace qui,
+        // «esamina» anche per ciò che si porta addosso.
+        if (ctx.RoomItems.Count > 0)
+            opts.Add(new ChoiceOption("prendi", "Raccoglie e porta con sé un oggetto che è qui."));
+
+        if (ctx.RoomItems.Count + ctx.CarriedItems.Count > 0)
+            opts.Add(new ChoiceOption("esamina", "Osserva da vicino un oggetto specifico."));
+
+        // Il bias verso l'inazione è documentato: dopo MaxStillTurns turni senza far
+        // niente, le azioni che lasciano dov'è si spariscono — <c>perquisisci</c> compreso,
+        // che ora mostra davvero cosa c'è in stanza ma ripetuta resterebbe un modo di non
+        // decidere. In investigazione invece è il mestiere, e lì resta.
         bool fermoDaTroppo = self.StillTurns >= MaxStillTurns && ctx.Phase != Phase.Investigation;
 
-        // Se non resta nient'altro, si tengono: una lista vuota non e' una scelta, e il
+        // Se non resta nient'altro, si tengono: una lista vuota non è una scelta, e il
         // personaggio si ritroverebbe a «resta» per ripiego della madre.
         if (!fermoDaTroppo || opts.Count == 0)
         {

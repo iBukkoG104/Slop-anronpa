@@ -34,6 +34,10 @@ public sealed class TurnOutcome
     public string TargetId { get; set; } = "";
     public string Topic { get; set; } = "";
 
+    /// <summary>L'oggetto scelto dalla cascata «oggetto», quando l'azione lo riguarda:
+    /// è ciò che <c>prendi</c> raccoglie ed <c>esamina</c> osserva.</summary>
+    public string ItemId { get; set; } = "";
+
     /// <summary>
     /// Quello che ha detto a voce alta, se c'era qualcuno a sentirlo. Arriva col pensiero,
     /// nella stessa risposta: vedi <c>PromptBuilder</c>. Serve solo se poi parla davvero,
@@ -72,11 +76,19 @@ public sealed class TurnOutcome
             "muovi" => $"va in {dove}",
             "segui" => $"segue {Name(s, TargetId)}" + (dove.Length > 0 ? $" in {dove}" : ""),
             "parla" => $"parla con {Name(s, TargetId)} di {RizzoTurn.TopicWords(Topic)}",
+            "prendi" => $"si mette in tasca {ItemName}",
+            "esamina" => $"esamina {ItemName}",
             "perquisisci" => "fruga nella stanza",
             "appostati" => "resta a guardare chi passa",
             _ => "non fa niente di particolare",
         };
     }
+
+    /// <summary>Il nome dell'oggetto dell'esito, per la cronaca. Un id che il catalogo non
+    /// conosce più finisce tale e quale, invece di sparire.</summary>
+    private string ItemName => ItemId.Length == 0
+        ? "qualcosa"
+        : ItemCatalog.Find(ItemId)?.Name ?? ItemId;
 
     private static string Name(GameSession s, string id) =>
         s.Participants.FirstOrDefault(p => p.Character.Id == id)?.Character.DisplayName ?? id;
@@ -332,6 +344,40 @@ public sealed class TurnLoop
 
         if (esito.Action == "parla")
             esito.Topic = decisioni["argomento"]?.Sample(_rng) ?? "banalita";
+
+        // La cascata «oggetto» riguarda solo queste due azioni: per tutto il resto la
+        // risposta c'è e si scarta (docs/01). Quando la domanda non è stata posta aveva
+        // una sola risposta possibile, e la madre la applica da qui.
+        if (esito.Action is "prendi" or "esamina")
+        {
+            string? scelta = decisioni["oggetto"]?.Sample(_rng);
+
+            // Le copie non sono scelte: ciò che conta sono gli id distinti. La domanda non
+            // posta aveva una sola risposta possibile, e la madre la applica da qui.
+            var inStanza = ctx.RoomItems.Select(i => i.Id).Distinct().ToList();
+            var inTasca = ctx.CarriedItems.Select(i => i.Id).Distinct().ToList();
+
+            // L'opzione torna con l'id reso sicuro per il server: qui si rimappa a quello
+            // completo del catalogo, che è ciò che stanze e inventario citano.
+            if (scelta != null)
+                scelta = ctx.RoomItems.Concat(ctx.CarriedItems)
+                    .Select(i => i.Id)
+                    .FirstOrDefault(id => RoomRef.SafeOptionId(id) == scelta);
+
+            if (scelta == null && esito.Action == "prendi" && inStanza.Count == 1)
+                scelta = inStanza[0];
+            if (scelta == null && inStanza.Count + inTasca.Count == 1)
+                scelta = inStanza.Count > 0 ? inStanza[0] : inTasca[0];
+
+            bool valido = esito.Action == "prendi"
+                ? scelta != null && inStanza.Contains(scelta)
+                : scelta != null && (inStanza.Contains(scelta) || inTasca.Contains(scelta));
+
+            // L'oggetto non c'è più (lo ha preso un altro nello stesso turno), o è la
+            // propria roba offerta a «prendi»: non si inventa niente, si resta fermi.
+            if (valido && scelta != null) esito.ItemId = scelta;
+            else esito.Action = "resta";
+        }
     }
 
     // ---------------------------------------------------------------- scrittura
@@ -370,10 +416,10 @@ public sealed class TurnLoop
             }
 
             // Il contatore misura i turni SENZA FAR NIENTE, non quelli senza
-            // muoversi: parlare e seguire qualcuno sono il contrario dello starsene
-            // fermi, e contarli come inazione vorrebbe dire cacciare dalla stanza
-            // proprio le due persone che hanno attaccato discorso.
-            if (mosso || o.Action is "parla" or "segui") p.StillTurns = 0;
+            // muoversi: parlare, seguire qualcuno e prendere un oggetto sono il
+            // contrario dello starsene fermi, e contarli come inazione vorrebbe dire
+            // cacciare dalla stanza proprio le persone che hanno fatto qualcosa.
+            if (mosso || o.Action is "parla" or "segui" or "prendi" or "esamina") p.StillTurns = 0;
             else p.StillTurns++;
 
             RememberAction(o, daStanza, mosso, perId);
@@ -461,11 +507,53 @@ public sealed class TurnLoop
                 break;
 
             case "perquisisci":
-                // Non c'è ancora niente da trovare (punto 7). Dirlo e' piu' onesto che
-                // scrivere in memoria una scoperta che non c'e' stata.
+            {
+                // Gli oggetti si vedono da subito, quindi frugare non «scopre» nulla di
+                // nuovo: fissa nella memoria cosa la stanza tiene, che è ciò che serve a
+                // chi pensa a cosa prendere. Se non c'è nulla, dirlo è più onesto che
+                // scrivere una scoperta che non c'è stata.
+                var cose = _s.ItemsIn(o.Who.RoomId);
                 _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
-                    $"hai frugato in {daStanza} senza trovare niente di rilevante", 0.3f));
+                    cose.IsEmpty
+                        ? $"hai frugato in {daStanza} senza trovare niente di rilevante"
+                        : $"hai frugato in {daStanza}: c'è {string.Join(", ", cose.Items.Select(i => i.Name))}",
+                    0.3f));
                 break;
+            }
+
+            case "prendi":
+            {
+                // Le decisioni sono simultanee: se due mani hanno scelto lo stesso oggetto,
+                // la seconda non lo trova più. Remove lo dice da solo.
+                var item = _s.ItemsIn(o.Who.RoomId).Remove(o.ItemId);
+                if (item != null)
+                {
+                    o.Who.Inventory.Add(item);
+                    _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
+                        $"hai preso {item.Name} in {daStanza}", 0.5f));
+                }
+                else
+                    _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
+                        $"volevi prendere {ItemCatalog.Find(o.ItemId)?.Name ?? o.ItemId} in {daStanza}, "
+                        + "ma non c'era più: qualcuno si è fatto avanti prima", 0.3f));
+                break;
+            }
+
+            case "esamina":
+            {
+                var item = _s.ItemsIn(o.Who.RoomId).Items.FirstOrDefault(i => i.Id == o.ItemId)
+                        ?? o.Who.Inventory.Items.FirstOrDefault(i => i.Id == o.ItemId);
+                if (item != null)
+                {
+                    string dove = _s.ItemsIn(o.Who.RoomId).Items.Any(i => i.Id == o.ItemId)
+                        ? $"giace in {daStanza}"
+                        : "porti con te";
+                    string desc = item.Description.Length > 0 ? $": {item.Description}" : "";
+                    _s.Memory.Private(id, Fact(o, FactKind.Scoperta,
+                        $"hai esaminato {item.Name}, che {dove}{desc}", 0.35f));
+                }
+                break;
+            }
 
             case "appostati":
                 _s.Memory.Private(id, Fact(o, FactKind.Spostamento,
@@ -539,6 +627,9 @@ public sealed class TurnLoop
         bool piega = memoria.NeedsFold(_s.Turn, TokenBudget.RizzoMemoryBudget);
         var piegabili = piega ? memoria.Foldable(_s.Turn) : Array.Empty<MemoryFact>();
 
+        var roomItems = _s.ItemsIn(p.RoomId).Items.ToList();
+        var carriedItems = p.Inventory.Items.ToList();
+
         return new TurnContext
         {
             Self = p.Character,
@@ -550,6 +641,9 @@ public sealed class TurnLoop
             RoomName = room?.Name ?? "",
             RoomDescription = room?.Description ?? "",
             Affordances = room?.Affordances ?? Affordance.None,
+            RoomItems = roomItems,
+            CarriedItems = carriedItems,
+            VisibleWeapons = ArmiVisibili(roomItems, carriedItems),
             Present = presenti,
             Reachable = raggiungibili,
             LastThought = p.LastThought,
@@ -558,5 +652,23 @@ public sealed class TurnLoop
             FoldFromTurn = piegabili.Count > 0 ? piegabili.Min(f => f.Turn) : 0,
             FoldThroughTurn = piegabili.Count > 0 ? piegabili.Max(f => f.Turn) : 0,
         };
+    }
+
+    /// <summary>
+    /// Le armi presenti fra due liste di oggetti, coi contenitori espansi: il kit si
+    /// porta intero, e ciò che contiene è un'arma tanto quanto lui. Un solo livello di
+    /// contenimento — nessun pacchetto ha contenitori dentro contenitori.
+    /// </summary>
+    private static List<Item> ArmiVisibili(IReadOnlyList<Item> stanza, IReadOnlyList<Item> tasca)
+    {
+        var perId = new Dictionary<string, Item>();
+        foreach (var i in stanza.Concat(tasca))
+        {
+            if (i.IsWeapon) perId.TryAdd(i.Id, i);
+            foreach (string inside in i.Contains)
+                if (ItemCatalog.Find(inside) is { IsWeapon: true } arma)
+                    perId.TryAdd(arma.Id, arma);
+        }
+        return perId.Values.OrderBy(i => i.Name).ToList();
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -16,6 +17,18 @@ public sealed record Item
 
     /// <summary>La categoria dal pacchetto json (es. «Strumenti»). Vuota se il file non la dichiara.</summary>
     public string Category { get; init; } = "";
+
+    /// <summary>Cosa dice il pacchetto dell'oggetto. Entra nei ricordi di chi lo esamina.</summary>
+    public string Description { get; init; } = "";
+
+    /// <summary>Il pacchetto lo dichiara utilizzabile come arma: entra nella cascata «arma» e
+    /// nella precondizione dura dell'omicidio. Danno e sanguinamento restano nel file, in
+    /// attesa di chi li consuma.</summary>
+    public bool IsWeapon { get; init; }
+
+    /// <summary>Se è un contenitore, gli id completi di ciò che contiene. Il contenitore si
+    /// porta intero: ciò che contiene sta «presente» dove sta lui, senza diventare oggetti a sé.</summary>
+    public IReadOnlyList<string> Contains { get; init; } = Array.Empty<string>();
 
     public override string ToString() => Name;
 }

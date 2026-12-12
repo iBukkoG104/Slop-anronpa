@@ -125,8 +125,25 @@ public static class ItemCatalog
                         continue;
                     }
 
+                    // Contenuti e armi: solo ciò che il loop dei turni consuma. Danno,
+                    // sanguinamento e isTool restano nel file per chi li leggerà dopo.
+                    bool arma = entry.TryGetProperty("isWeapon", out var w) && w.ValueKind == JsonValueKind.True;
+                    var contiene = new List<string>();
+                    if (entry.TryGetProperty("contains", out var c) && c.ValueKind == JsonValueKind.Array)
+                        foreach (var v in c.EnumerateArray())
+                            if (v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s)
+                                contiene.Add(s);
+
                     string fullId = $"{pack}.{id}";
-                    var item = new Item { Id = fullId, Name = name, Category = prop.Name };
+                    var item = new Item
+                    {
+                        Id = fullId,
+                        Name = name,
+                        Category = prop.Name,
+                        Description = Str(entry, "description", ""),
+                        IsWeapon = arma,
+                        Contains = contiene,
+                    };
                     if (!perId.TryAdd(fullId, item))
                     {
                         perId[fullId] = item;

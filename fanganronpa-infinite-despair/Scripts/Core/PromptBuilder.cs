@@ -87,6 +87,17 @@ public sealed record TurnContext
     /// </summary>
     public Affordance Affordances { get; init; } = Affordance.None;
 
+    /// <summary>Gli oggetti che giacciono in vista nella stanza: ciò che «prendi» può raccogliere.</summary>
+    public IReadOnlyList<Item> RoomItems { get; init; } = Array.Empty<Item>();
+
+    /// <summary>Cosa porta già addosso il personaggio: entra nella cascata «oggetto» accanto
+    /// a ciò che giace, perché esaminare ciò che si porta è altrettanto utile.</summary>
+    public IReadOnlyList<Item> CarriedItems { get; init; } = Array.Empty<Item>();
+
+    /// <summary>Le armi davvero presenti — in stanza, in tasca, o dentro un contenitore che
+    /// sta lì. La precondizione dura dell'omicidio la verifica la madre su queste, non sul modello.</summary>
+    public IReadOnlyList<Item> VisibleWeapons { get; init; } = Array.Empty<Item>();
+
     /// <summary>Gli altri presenti nella stanza, vivi. Mai sé stesso.</summary>
     public IReadOnlyList<CharacterDefinition> Present { get; init; } = Array.Empty<CharacterDefinition>();
 
@@ -399,6 +410,14 @@ public static class PromptBuilder
         string cose = AffordanceWords(ctx.Affordances);
         if (cose.Length > 0)
             sb.AppendLine($"Qui puoi mettere le mani su: {cose}.");
+
+        // Gli oggetti veri, con il nome che il pacchetto gli dà: «coltelli affilati» dà
+        // l'idea, «Coltello da cucina» fa desiderare quel coltello — ed è il pensiero
+        // concreto che muove l'azione presa da Rizzo.
+        if (ctx.RoomItems.Count > 0)
+            sb.AppendLine($"In questa stanza si vedono: {string.Join(", ", ctx.RoomItems.Select(i => i.Name))}.");
+        if (ctx.CarriedItems.Count > 0)
+            sb.AppendLine($"Porti con te: {string.Join(", ", ctx.CarriedItems.Select(i => i.Name))}.");
 
         foreach (string nota in ctx.RoomNotes)
             sb.AppendLine($"- {nota}");
