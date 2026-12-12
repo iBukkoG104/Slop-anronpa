@@ -113,7 +113,10 @@ public static class RizzoTurn
     {
         var senza = BuildState(self, ctx, new CharacterMemory(self.Character.Id), 0);
         int statoTokens = TokenBudget.Estimate(senza.ToJsonString());
-        int domandeTokens = TokenBudget.Estimate(string.Join(" ", questions.Select(q => q.Instructions)));
+
+        // La domanda intera, non solo il testo: le description delle opzioni e i levels dei
+        // sensori viaggiano nella richiesta e pesano più delle istruzioni.
+        int domandeTokens = questions.Sum(q => TokenBudget.Estimate(q.ToJson().ToJsonString()));
 
         return TokenBudget.RizzoContext - TokenBudget.RizzoHeadroom - statoTokens - domandeTokens;
     }
